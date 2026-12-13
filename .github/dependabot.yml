@@ -48,9 +48,13 @@ updates:
           - "major"
     # Jellyfin.Controller and Jellyfin.Model pin the server version the plugin
     # loads on (targetAbi in build.yaml and release.yaml), so they are bumped
-    # by hand together with it.
+    # by hand together with it. Jellyfin also supplies Microsoft.Extensions
+    # runtime assemblies, whose majors must wait for the server's .NET upgrade.
     ignore:
       - dependency-name: "Jellyfin.*"
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types:
+          - "version-update:semver-major"
     labels:
       - "dependencies"
       - "nuget"
