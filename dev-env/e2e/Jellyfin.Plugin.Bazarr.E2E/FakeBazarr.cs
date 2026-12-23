@@ -76,6 +76,7 @@ public sealed class FakeBazarr : IDisposable
                 [{"code2":"en","code3":"eng","name":"English","enabled":true},
                  {"code2":"sv","code3":"swe","name":"Swedish","enabled":true}]
                 """),
+            ("/markup/api/system/languages", _) => (500, "\"<b>proxy</b> error\"\n"),
             ("/api/movies", _) => (200, """
                 {"data":[
                   {"radarrId":1,"title":"The Matrix","imdbId":"tt0133093","path":"/movies/The Matrix (1999)/matrix.mkv"},
