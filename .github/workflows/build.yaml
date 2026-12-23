@@ -13,4 +13,4 @@ permissions:
 
 jobs:
   call:
-    uses: jellyfin/jellyfin-meta-plugins/.github/workflows/build.yaml@master
+    uses: jellyfin/jellyfin-meta-plugins/.github/workflows/build.yaml@bc9fc1361fe02e1702627da25391e341820ee42e
