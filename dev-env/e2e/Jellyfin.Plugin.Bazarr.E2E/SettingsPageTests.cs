@@ -105,6 +105,17 @@ public class SettingsPageTests : JellyfinUiTest
     }
 
     [Fact]
+    public async Task TestConnection_ShowsMarkupInAnErrorAsText()
+    {
+        var page = await OpenSettingsAsync();
+
+        await page.FillAsync("#BazarrUrl", Bazarr.Url + "markup");
+        await page.Locator("button:has-text('Test Connection')").ClickAsync();
+
+        await Assertions.Expect(page.Locator("#TestConnectionResult")).ToContainTextAsync("<b>proxy</b> error");
+    }
+
+    [Fact]
     public async Task MoviesDisabled_SearchReturnsNothing()
     {
         await SetEnabledAsync(movies: false, episodes: true);

@@ -66,8 +66,13 @@
                 pluginUniqueId: '72449d0e-7ba4-4ae7-a996-c00e6b06c8f8',
                 
                 testConnection: async function() {
-                    const resultDiv = document.querySelector('#TestConnectionResult');
-                    resultDiv.innerHTML = '<p>Saving configuration and testing connection...</p>';
+                    const showResult = (text, color = '') => {
+                        const line = document.createElement('p');
+                        line.style.color = color;
+                        line.textContent = text;
+                        document.querySelector('#TestConnectionResult').replaceChildren(line);
+                    };
+                    showResult('Saving configuration and testing connection...');
                     
                     try {
                         // First, save the current form values to configuration
@@ -79,7 +84,7 @@
                         config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
                         await ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
                         
-                        resultDiv.innerHTML = '<p>Testing connection...</p>';
+                        showResult('Testing connection...');
                         
                         const response = await ApiClient.ajax({
                             type: 'POST',
@@ -92,13 +97,13 @@
                         const message = response.message ?? response.Message ?? 'Unknown response';
                         
                         if (success) {
-                            resultDiv.innerHTML = '<p style="color: green;">✓ ' + message + '</p>';
+                            showResult('✓ ' + message, 'green');
                         } else {
-                            resultDiv.innerHTML = '<p style="color: red;">✗ ' + message + '</p>';
+                            showResult('✗ ' + message, 'red');
                         }
                     } catch (error) {
                         console.error('Test connection error:', error);
-                        resultDiv.innerHTML = '<p style="color: red;">✗ Connection failed: ' + (error.message || error.statusText || 'Unknown error') + '</p>';
+                        showResult('✗ Connection failed: ' + (error.message || error.statusText || 'Unknown error'), 'red');
                     }
                 }
             };
