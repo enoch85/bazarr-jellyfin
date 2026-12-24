@@ -24,10 +24,4 @@ public class BazarrMovie
     /// </summary>
     [JsonPropertyName("imdbId")]
     public string? ImdbId { get; set; }
-
-    /// <summary>
-    /// Gets or sets the file path.
-    /// </summary>
-    [JsonPropertyName("path")]
-    public string? Path { get; set; }
 }

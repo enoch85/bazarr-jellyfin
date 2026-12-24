@@ -37,10 +37,4 @@ public class BazarrSeries
     /// </summary>
     [JsonPropertyName("alternativeTitles")]
     public IReadOnlyList<string>? AlternativeTitles { get; set; }
-
-    /// <summary>
-    /// Gets or sets the folder path.
-    /// </summary>
-    [JsonPropertyName("path")]
-    public string? Path { get; set; }
 }
