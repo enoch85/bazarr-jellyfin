@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.Bazarr.Tests;
 
 /// <summary>
 /// Tests for BazarrService that verify critical ID lookup logic.
-/// These tests ensure the service correctly maps external IDs (TMDB, IMDB, TVDB)
+/// These tests ensure the service correctly maps external IDs (IMDB, TVDB)
 /// to internal Radarr/Sonarr IDs. A bug here would mean:
 /// - Subtitles downloaded for the wrong movie/episode
 /// - Unable to find items that exist in Bazarr
@@ -198,9 +198,7 @@ public class BazarrServiceIdLookupTests : IDisposable
     #region FindSonarrEpisodeIdByImdbAsync Tests
 
     /// <summary>
-    /// CRITICAL: IMDB ID-based episode lookup - IMDB uses series-level IDs for episodes.
-    /// This is more reliable than TVDB because Jellyfin's ProviderIds contains
-    /// the episode's TVDB ID, but the series' IMDB ID.
+    /// CRITICAL: IMDB ID-based episode lookup, for series that TVDB does not match.
     /// </summary>
     [Fact]
     public async Task FindSonarrEpisodeIdByImdbAsync_WhenSeriesExists_ReturnsCorrectEpisodeId()

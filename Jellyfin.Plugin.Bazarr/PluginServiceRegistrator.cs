@@ -20,10 +20,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IBazarrConfigProvider, PluginConfigProvider>();
         serviceCollection.AddHttpClient<IBazarrService, BazarrService>(client =>
         {
-            // Bazarr subtitle searches can take a very long time (10-20 minutes)
-            // because it queries multiple subtitle providers (OpenSubtitles, Subscene, etc.) in real-time
-            // Each provider may take 30-60 seconds, and they're queried sequentially
-            // The 25s UI timeout returns early so the user doesn't wait, but background search needs time
+            // The search timeout setting only answers the dialog early: the search goes on in the background
             client.Timeout = TimeSpan.FromMinutes(20);
         });
 
