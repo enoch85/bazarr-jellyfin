@@ -71,7 +71,8 @@
                     config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
                     config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
                     config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                    config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
+                    const timeout = document.querySelector('#SearchTimeoutSeconds');
+                    config.SearchTimeoutSeconds = timeout.valueAsNumber === 0 ? 0 : parseInt(timeout.value) || 25;
                     return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
                 },
 

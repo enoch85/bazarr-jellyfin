@@ -69,6 +69,21 @@ public class SettingsPageTests : JellyfinUiTest
             && c.GetProperty("SearchTimeoutSeconds").GetInt32() == 40);
     }
 
+    /// <summary>Zero means that a search always waits for Bazarr, so only a zero may be saved as one.</summary>
+    [Fact]
+    public async Task Save_KeepsATimeoutOfZero_AndTakesAnEmptyFieldAs25()
+    {
+        var page = await OpenSettingsAsync();
+
+        foreach (var (text, seconds) in new[] { ("0", 0), ("0.25e2", 25), ("0", 0), (string.Empty, 25) })
+        {
+            await page.FillAsync("#SearchTimeoutSeconds", text);
+            await page.Locator("#BazarrConfigForm button[type=submit]").ClickAsync();
+
+            await WaitForConfigurationAsync(c => c.GetProperty("SearchTimeoutSeconds").GetInt32() == seconds);
+        }
+    }
+
     [Fact]
     public async Task TestConnection_ReportsASuccessfulConnection()
     {
