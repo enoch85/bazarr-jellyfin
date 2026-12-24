@@ -91,13 +91,15 @@ make_movie() {
     local dir="$JF_ROOT/media/movies/$1" file="$2"
     [ -f "$dir/$file" ] && return 0
     mkdir -p "$dir"
-    ffmpeg -y -loglevel error -f lavfi -i testsrc=size=320x180:rate=5:duration=2 \
-        -c:v libx264 -preset ultrafast "$dir/$file"
+    cp "$JF_ROOT/media/sample.mkv" "$dir/$file"
 }
 log "creating test media"
-make_movie "The Matrix (1999) [imdbid-tt0133093]" "The.Matrix.1999.1080p.BluRay.x264.mkv"
-make_movie "Inception (2010) [imdbid-tt1375666]" "Inception.2010.1080p.BluRay.x264.mkv"
-make_movie "Memento (2000) [imdbid-tt0209144]" "Memento.2000.1080p.BluRay.x264.mkv"
+mkdir -p "$JF_ROOT/media"
+[ -f "$JF_ROOT/media/sample.mkv" ] || ffmpeg -y -loglevel error -f lavfi \
+    -i testsrc=size=320x180:rate=5:duration=2 -c:v libx264 -preset ultrafast "$JF_ROOT/media/sample.mkv"
+make_movie "Alpha Movie (2001) [imdbid-tt90000001]" "Alpha.Movie.2001.1080p.BluRay.x264.mkv"
+make_movie "Bravo Movie (2002) [imdbid-tt90000002]" "Bravo.Movie.2002.1080p.BluRay.x264.mkv"
+make_movie "Charlie Movie (2003) [imdbid-tt90000003]" "Charlie.Movie.2003.1080p.BluRay.x264.mkv"
 
 # One episode per scenario, for the same reason as the movies. Each series exercises one
 # step of the plugin's episode lookup chain against FakeBazarr's series list. $3 is an
@@ -111,8 +113,6 @@ make_episode() {
     [ -z "${3:-}" ] || printf '%s\n' "$3" > "$show/Season ${5:-01}/${file%.mkv}.nfo"
     [ -z "${4:-}" ] || printf '%s\n' "$4" > "$show/tvshow.nfo"
 }
-[ -f "$JF_ROOT/media/sample.mkv" ] || ffmpeg -y -loglevel error -f lavfi \
-    -i testsrc=size=320x180:rate=5:duration=2 -c:v libx264 -preset ultrafast "$JF_ROOT/media/sample.mkv"
 episode_nfo() { echo "<episodedetails><title>Pilot</title><season>1</season><episode>1</episode>$1</episodedetails>"; }
 make_episode "Alpha Show [tvdbid-1001]" "Alpha Show S01E01.mkv"
 make_episode "Bravo Show [tvdbid-1999] [imdbid-tt2000002]" "Bravo Show S01E01.mkv"
@@ -211,9 +211,9 @@ find_item() {
     log "movie $1 was not scanned in with its IMDB id"
     return 1
 }
-ITEM_THROTTLED=$(find_item tt0133093)
-ITEM_OK=$(find_item tt1375666)
-ITEM_DOWNLOAD=$(find_item tt0209144)
+ITEM_THROTTLED=$(find_item tt90000001)
+ITEM_OK=$(find_item tt90000002)
+ITEM_DOWNLOAD=$(find_item tt90000003)
 
 # The episodes are looked up by the tests themselves; wait here until the scan has them all.
 episodes_scanned() {

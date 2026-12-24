@@ -26,9 +26,9 @@ file on a download, as Bazarr does, and records every request it receives.
 
 | Item                                   | Bazarr id   | Response / what it covers                                 |
 |----------------------------------------|-------------|-----------------------------------------------------------|
-| The Matrix (1999), tt0133093           | radarr 1    | 500 `All providers are throttled`                         |
-| Inception (2010), tt1375666            | radarr 2    | English subtitles, plain / HI / forced                    |
-| Memento (2000), tt0209144              | radarr 3    | downloadable subtitle, and one Bazarr refuses to fetch    |
+| Alpha Movie (2001), tt90000001         | radarr 1    | 500 `All providers are throttled`                         |
+| Bravo Movie (2002), tt90000002         | radarr 2    | English subtitles, plain / HI / forced                    |
+| Charlie Movie (2003), tt90000003       | radarr 3    | downloadable subtitle, and one Bazarr refuses to fetch    |
 | Alpha - Foxtrot, Juliet Show           | sonarr 1-7  | one step of the episode lookup chain each (see below)     |
 | Golf Show                              | -           | not in Bazarr: no results                                 |
 | Hotel Show S02E05                      | sonarr 8    | episode download and refresh                              |

@@ -36,7 +36,7 @@ public class SubtitleSearchTests : JellyfinUiTest
         var page = await SearchSubtitlesAsync(Env("JF_ITEM_OK"));
 
         var results = page.Locator(".subtitleResults");
-        await Assertions.Expect(results).ToContainTextAsync("Inception.2010.1080p.BluRay.x264");
+        await Assertions.Expect(results).ToContainTextAsync("Bravo.Movie.2002.1080p.BluRay.x264");
         await Assertions.Expect(results).ToContainTextAsync("opensubtitlescom");
         await Assertions.Expect(results).Not.ToContainTextAsync("Search failed");
     }
@@ -50,9 +50,9 @@ public class SubtitleSearchTests : JellyfinUiTest
     {
         var page = await SearchSubtitlesAsync(Env("JF_ITEM_OK"));
 
-        var regular = page.Locator(".subtitleResults .listItem", new() { HasText = "Inception.2010.1080p.BluRay.x264" });
-        var hi = page.Locator(".subtitleResults .listItem", new() { HasText = "Inception.2010.720p.WEB.SDH" });
-        var forced = page.Locator(".subtitleResults .listItem", new() { HasText = "Inception.2010.720p.WEB.FORCED" });
+        var regular = page.Locator(".subtitleResults .listItem", new() { HasText = "Bravo.Movie.2002.1080p.BluRay.x264" });
+        var hi = page.Locator(".subtitleResults .listItem", new() { HasText = "Bravo.Movie.2002.720p.WEB.SDH" });
+        var forced = page.Locator(".subtitleResults .listItem", new() { HasText = "Bravo.Movie.2002.720p.WEB.FORCED" });
 
         await Assertions.Expect(hi.Locator(".subtitleFeaturePillow")).ToHaveTextAsync("HI/SDH");
         await Assertions.Expect(forced.Locator(".subtitleFeaturePillow")).ToHaveTextAsync("Forced/Foreign parts only");
