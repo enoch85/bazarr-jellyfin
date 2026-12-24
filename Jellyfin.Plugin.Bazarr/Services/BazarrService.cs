@@ -17,11 +17,8 @@ namespace Jellyfin.Plugin.Bazarr.Services;
 /// </summary>
 public class BazarrService : IBazarrService
 {
-    private const string MoviesCacheKey = "bazarr_movies";
-    private const string SeriesCacheKey = "bazarr_series";
-    private const string EpisodesCacheKeyPrefix = "bazarr_episodes_";
-    private const string MovieSearchCacheKeyPrefix = "bazarr_movie_search_";
-    private const string EpisodeSearchCacheKeyPrefix = "bazarr_episode_search_";
+    // Jellyfin's whole server shares the memory cache
+    private const string CacheKeyPrefix = "bazarr:";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SearchResultCacheDuration = TimeSpan.FromHours(1);
 
@@ -30,7 +27,7 @@ public class BazarrService : IBazarrService
     private readonly ILogger<BazarrService> _logger;
     private readonly IBazarrConfigProvider _configProvider;
 
-    // Track in-flight search requests to avoid duplicate Bazarr API calls, keyed by search cache key
+    // Track in-flight search requests to avoid duplicate Bazarr API calls, keyed by request path
     private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SubtitleOption>>>> _inFlightSearches = new();
 
     /// <summary>
@@ -49,74 +46,42 @@ public class BazarrService : IBazarrService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<BazarrMovie>> GetMoviesAsync(CancellationToken cancellationToken = default)
-    {
-        if (_cache.TryGetValue(MoviesCacheKey, out IReadOnlyList<BazarrMovie>? cached) && cached != null)
-        {
-            _logger.LogDebug("Returning cached movies list");
-            return cached;
-        }
-
-        _logger.LogInformation("Fetching movies from Bazarr");
-        var request = CreateRequest(HttpMethod.Get, "/api/movies");
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, "/api/movies").ConfigureAwait(false);
-
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<BazarrMovie>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var movies = result?.Data ?? (IReadOnlyList<BazarrMovie>)new List<BazarrMovie>();
-
-        _cache.Set(MoviesCacheKey, movies, CacheDuration);
-        _logger.LogInformation("Cached {Count} movies from Bazarr", movies.Count);
-
-        return movies;
-    }
+    public Task<IReadOnlyList<BazarrMovie>> GetMoviesAsync(CancellationToken cancellationToken = default)
+        => GetCachedAsync<BazarrMovie>("/api/movies", "movies", cancellationToken);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<BazarrSeries>> GetSeriesAsync(CancellationToken cancellationToken = default)
-    {
-        if (_cache.TryGetValue(SeriesCacheKey, out IReadOnlyList<BazarrSeries>? cached) && cached != null)
-        {
-            _logger.LogDebug("Returning cached series list");
-            return cached;
-        }
-
-        _logger.LogInformation("Fetching series from Bazarr");
-        var request = CreateRequest(HttpMethod.Get, "/api/series");
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, "/api/series").ConfigureAwait(false);
-
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<BazarrSeries>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var series = result?.Data ?? (IReadOnlyList<BazarrSeries>)new List<BazarrSeries>();
-
-        _cache.Set(SeriesCacheKey, series, CacheDuration);
-        _logger.LogInformation("Cached {Count} series from Bazarr", series.Count);
-
-        return series;
-    }
+    public Task<IReadOnlyList<BazarrSeries>> GetSeriesAsync(CancellationToken cancellationToken = default)
+        => GetCachedAsync<BazarrSeries>("/api/series", "series", cancellationToken);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<BazarrEpisode>> GetEpisodesAsync(int sonarrSeriesId, CancellationToken cancellationToken = default)
-    {
-        var cacheKey = $"{EpisodesCacheKeyPrefix}{sonarrSeriesId}";
+    public Task<IReadOnlyList<BazarrEpisode>> GetEpisodesAsync(int sonarrSeriesId, CancellationToken cancellationToken = default)
+        => GetCachedAsync<BazarrEpisode>($"/api/episodes?seriesid[]={sonarrSeriesId}", $"episodes for series {sonarrSeriesId}", cancellationToken);
 
-        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<BazarrEpisode>? cached) && cached != null)
+    private async Task<IReadOnlyList<T>> GetCachedAsync<T>(string path, string description, CancellationToken cancellationToken)
+    {
+        if (_cache.TryGetValue(CacheKeyPrefix + path, out IReadOnlyList<T>? cached) && cached != null)
         {
-            _logger.LogDebug("Returning cached episodes for series {SeriesId}", sonarrSeriesId);
             return cached;
         }
 
-        _logger.LogInformation("Fetching episodes for series {SeriesId} from Bazarr", sonarrSeriesId);
-        var request = CreateRequest(HttpMethod.Get, $"/api/episodes?seriesid[]={sonarrSeriesId}");
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, $"/api/episodes?seriesid[]={sonarrSeriesId}").ConfigureAwait(false);
+        _logger.LogInformation("Fetching {Items} from Bazarr", description);
+        var items = await GetDataAsync<T>(path, cancellationToken).ConfigureAwait(false);
+        _cache.Set(CacheKeyPrefix + path, items, CacheDuration);
+        _logger.LogInformation("Cached {Count} {Items} from Bazarr", items.Count, description);
 
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<BazarrEpisode>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var episodes = result?.Data ?? (IReadOnlyList<BazarrEpisode>)new List<BazarrEpisode>();
+        return items;
+    }
 
-        _cache.Set(cacheKey, episodes, CacheDuration);
-        _logger.LogInformation("Cached {Count} episodes for series {SeriesId}", episodes.Count, sonarrSeriesId);
+    private async Task<IReadOnlyList<T>> GetDataAsync<T>(string path, CancellationToken cancellationToken)
+        => (await GetAsync<BazarrResponse<T>>(path, cancellationToken).ConfigureAwait(false))?.Data ?? [];
 
-        return episodes;
+    private async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(HttpMethod.Get, path);
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await ValidateResponseAsync(response, path).ConfigureAwait(false);
+
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -141,15 +106,7 @@ public class BazarrService : IBazarrService
     public async Task<int?> FindSonarrEpisodeIdAsync(int tvdbId, int season, int episode, CancellationToken cancellationToken = default)
     {
         var series = await GetSeriesAsync(cancellationToken).ConfigureAwait(false);
-        var seriesList = series.ToList();
-
-        _logger.LogDebug(
-            "Looking for series with TVDB ID {TvdbId} among {Count} series. Available TVDB IDs: {TvdbIds}",
-            tvdbId,
-            seriesList.Count,
-            string.Join(", ", seriesList.Select(s => $"{s.Title}={s.TvdbId}")));
-
-        var show = seriesList.FirstOrDefault(s => s.TvdbId == tvdbId);
+        var show = series.FirstOrDefault(s => s.TvdbId == tvdbId);
 
         if (show == null)
         {
@@ -159,29 +116,7 @@ public class BazarrService : IBazarrService
 
         _logger.LogDebug("Found series {Title} (SonarrSeriesId={SonarrSeriesId}) for TVDB ID {TvdbId}", show.Title, show.SonarrSeriesId, tvdbId);
 
-        var episodes = await GetEpisodesAsync(show.SonarrSeriesId, cancellationToken).ConfigureAwait(false);
-        var episodeList = episodes.ToList();
-
-        _logger.LogDebug(
-            "Found {Count} episodes for series {Title}. Looking for S{Season}E{Episode}. Available: {Episodes}",
-            episodeList.Count,
-            show.Title,
-            season,
-            episode,
-            string.Join(", ", episodeList.Select(e => $"S{e.Season}E{e.Episode}={e.SonarrEpisodeId}")));
-
-        var ep = episodeList.FirstOrDefault(e => e.Season == season && e.Episode == episode);
-
-        if (ep != null)
-        {
-            _logger.LogDebug("Found Sonarr Episode ID {EpisodeId} for S{Season}E{Episode}", ep.SonarrEpisodeId, season, episode);
-        }
-        else
-        {
-            _logger.LogWarning("No episode found in Bazarr for {Title} S{Season}E{Episode}", show.Title, season, episode);
-        }
-
-        return ep?.SonarrEpisodeId;
+        return await FindEpisodeIdAsync(show, season, episode, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -202,6 +137,44 @@ public class BazarrService : IBazarrService
             show.SonarrSeriesId,
             imdbId);
 
+        return await FindEpisodeIdAsync(show, season, episode, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<int?> FindSonarrEpisodeIdByTitleAsync(string seriesTitle, int season, int episode, CancellationToken cancellationToken = default)
+    {
+        var series = await GetSeriesAsync(cancellationToken).ConfigureAwait(false);
+        var normalizedTitle = NormalizeTitle(seriesTitle);
+
+        var show = series.FirstOrDefault(s => string.Equals(s.Title, seriesTitle, StringComparison.OrdinalIgnoreCase))
+            // Part of the title, for cases like "Landman" vs "Landman (2024)"
+            ?? series.FirstOrDefault(s => ContainsEither(s.Title, seriesTitle))
+            // Leetspeak, like PLUR1BUS vs Pluribus
+            ?? series.FirstOrDefault(s => string.Equals(NormalizeTitle(s.Title), normalizedTitle, StringComparison.OrdinalIgnoreCase))
+            // Alternative titles include the translated ones from Sonarr/TVDB
+            ?? series.FirstOrDefault(s => s.AlternativeTitles?.Any(alt => string.Equals(alt, seriesTitle, StringComparison.OrdinalIgnoreCase)) == true)
+            ?? series.FirstOrDefault(s => s.AlternativeTitles?.Any(alt => ContainsEither(alt, seriesTitle)) == true);
+
+        if (show == null)
+        {
+            _logger.LogWarning(
+                "No series found in Bazarr matching title '{Title}'. Available series: {Series}",
+                seriesTitle,
+                string.Join(", ", series.Select(s => s.Title)));
+            return null;
+        }
+
+        _logger.LogInformation(
+            "Found series '{BazarrTitle}' (SonarrSeriesId={SonarrSeriesId}) matching '{RequestedTitle}'",
+            show.Title,
+            show.SonarrSeriesId,
+            seriesTitle);
+
+        return await FindEpisodeIdAsync(show, season, episode, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int?> FindEpisodeIdAsync(BazarrSeries show, int season, int episode, CancellationToken cancellationToken)
+    {
         var episodes = await GetEpisodesAsync(show.SonarrSeriesId, cancellationToken).ConfigureAwait(false);
         var ep = episodes.FirstOrDefault(e => e.Season == season && e.Episode == episode);
 
@@ -217,186 +190,49 @@ public class BazarrService : IBazarrService
         return ep?.SonarrEpisodeId;
     }
 
-    /// <inheritdoc />
-    public async Task<int?> FindSonarrEpisodeIdByTitleAsync(string seriesTitle, int season, int episode, CancellationToken cancellationToken = default)
-    {
-        var series = await GetSeriesAsync(cancellationToken).ConfigureAwait(false);
-        var seriesList = series.ToList();
-
-        // Try exact match first
-        var show = seriesList.FirstOrDefault(s =>
-            string.Equals(s.Title, seriesTitle, StringComparison.OrdinalIgnoreCase));
-
-        // If no exact match, try contains (for cases like "Landman" vs "Landman (2024)")
-        if (show == null)
-        {
-            show = seriesList.FirstOrDefault(s =>
-                s.Title.Contains(seriesTitle, StringComparison.OrdinalIgnoreCase) ||
-                seriesTitle.Contains(s.Title, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // If still no match, try normalized matching (handles leetspeak like PLUR1BUS vs Pluribus)
-        if (show == null)
-        {
-            var normalizedSearch = NormalizeTitle(seriesTitle);
-            show = seriesList.FirstOrDefault(s =>
-                string.Equals(NormalizeTitle(s.Title), normalizedSearch, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // Try alternative titles (includes translated titles from Sonarr/TVDB)
-        if (show == null)
-        {
-            show = seriesList.FirstOrDefault(s =>
-                s.AlternativeTitles?.Any(alt =>
-                    string.Equals(alt, seriesTitle, StringComparison.OrdinalIgnoreCase)) == true);
-        }
-
-        // Try partial match on alternative titles
-        if (show == null)
-        {
-            show = seriesList.FirstOrDefault(s =>
-                s.AlternativeTitles?.Any(alt =>
-                    alt.Contains(seriesTitle, StringComparison.OrdinalIgnoreCase) ||
-                    seriesTitle.Contains(alt, StringComparison.OrdinalIgnoreCase)) == true);
-        }
-
-        if (show == null)
-        {
-            _logger.LogWarning(
-                "No series found in Bazarr matching title '{Title}'. Available series: {Series}",
-                seriesTitle,
-                string.Join(", ", seriesList.Select(s => s.Title)));
-            return null;
-        }
-
-        _logger.LogInformation(
-            "Found series '{BazarrTitle}' (SonarrSeriesId={SonarrSeriesId}) matching '{RequestedTitle}'",
-            show.Title,
-            show.SonarrSeriesId,
-            seriesTitle);
-
-        var episodes = await GetEpisodesAsync(show.SonarrSeriesId, cancellationToken).ConfigureAwait(false);
-        var episodeList = episodes.ToList();
-
-        var ep = episodeList.FirstOrDefault(e => e.Season == season && e.Episode == episode);
-
-        if (ep != null)
-        {
-            _logger.LogDebug("Found Sonarr Episode ID {EpisodeId} for S{Season}E{Episode}", ep.SonarrEpisodeId, season, episode);
-        }
-        else
-        {
-            _logger.LogWarning("No episode found in Bazarr for {Title} S{Season}E{Episode}", show.Title, season, episode);
-        }
-
-        return ep?.SonarrEpisodeId;
-    }
+    private static bool ContainsEither(string first, string second)
+        => first.Contains(second, StringComparison.OrdinalIgnoreCase) || second.Contains(first, StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public async Task<int> GetSeriesIdByEpisodeIdAsync(int sonarrEpisodeId, CancellationToken cancellationToken = default)
     {
         // Ask Bazarr for this one episode instead of walking every series' episode list
         // (that took ~1 request per series - minutes on large libraries, so clients timed out).
-        var path = $"/api/episodes?episodeid[]={sonarrEpisodeId}";
-        var request = CreateRequest(HttpMethod.Get, path);
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, path).ConfigureAwait(false);
+        var episodes = await GetDataAsync<BazarrEpisode>($"/api/episodes?episodeid[]={sonarrEpisodeId}", cancellationToken).ConfigureAwait(false);
 
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<BazarrEpisode>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var episode = result?.Data?.FirstOrDefault(e => e.SonarrEpisodeId == sonarrEpisodeId);
-        if (episode != null)
-        {
-            _logger.LogDebug(
-                "Found Series ID {SeriesId} for Episode ID {EpisodeId}",
-                episode.SonarrSeriesId,
-                sonarrEpisodeId);
-            return episode.SonarrSeriesId;
-        }
-
-        _logger.LogWarning("Could not find series for episode ID {EpisodeId}", sonarrEpisodeId);
-        throw new InvalidOperationException($"Could not find series for episode ID {sonarrEpisodeId}");
+        return episodes.FirstOrDefault(e => e.SonarrEpisodeId == sonarrEpisodeId)?.SonarrSeriesId
+            ?? throw new InvalidOperationException($"Could not find series for episode ID {sonarrEpisodeId}");
     }
 
     /// <inheritdoc />
     public Task<SubtitleSearchResult> SearchMovieSubtitlesAsync(int radarrId, string language, int timeoutSeconds = 0, CancellationToken cancellationToken = default)
-        => SearchAsync(
-            $"{MovieSearchCacheKeyPrefix}{radarrId}",
-            $"movie {radarrId}",
-            // CancellationToken.None so the search survives the Jellyfin request being cancelled
-            () => SearchMovieSubtitlesInternalAsync(radarrId, language, CancellationToken.None),
-            timeoutSeconds,
-            cancellationToken);
-
-    private async Task<IReadOnlyList<SubtitleOption>> SearchMovieSubtitlesInternalAsync(int radarrId, string language, CancellationToken cancellationToken)
-    {
-        _logger.LogInformation("Searching subtitles for movie {RadarrId} in language {Language}. This may take a while...", radarrId, language);
-
-        // Use GET /api/providers/movies?radarrid=<id> to search for subtitles
-        // The API returns data wrapped in {"data": [...]}
-        // NOTE: This is a slow operation as Bazarr queries multiple subtitle providers in real-time
-        var request = CreateRequest(HttpMethod.Get, $"/api/providers/movies?radarrid={radarrId}");
-
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, $"/api/providers/movies?radarrid={radarrId}").ConfigureAwait(false);
-
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<SubtitleOption>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        _logger.LogInformation("Found {Count} subtitles for movie {RadarrId}", result?.Data?.Count ?? 0, radarrId);
-        return result?.Data ?? [];
-    }
+        => SearchAsync($"/api/providers/movies?radarrid={radarrId}", $"movie {radarrId}", language, timeoutSeconds, cancellationToken);
 
     /// <inheritdoc />
     public Task<SubtitleSearchResult> SearchEpisodeSubtitlesAsync(int sonarrEpisodeId, string language, int timeoutSeconds = 0, CancellationToken cancellationToken = default)
-        => SearchAsync(
-            $"{EpisodeSearchCacheKeyPrefix}{sonarrEpisodeId}",
-            $"episode {sonarrEpisodeId}",
-            // CancellationToken.None so the search survives the Jellyfin request being cancelled
-            () => SearchEpisodeSubtitlesInternalAsync(sonarrEpisodeId, language, CancellationToken.None),
-            timeoutSeconds,
-            cancellationToken);
-
-    private async Task<IReadOnlyList<SubtitleOption>> SearchEpisodeSubtitlesInternalAsync(int sonarrEpisodeId, string language, CancellationToken cancellationToken)
-    {
-        _logger.LogInformation("Searching subtitles for episode {EpisodeId} in language {Language}. This may take a while...", sonarrEpisodeId, language);
-
-        // Use GET /api/providers/episodes?episodeid=<id> to search for subtitles
-        // The API returns data wrapped in {"data": [...]}
-        // NOTE: This is a slow operation as Bazarr queries multiple subtitle providers in real-time
-        var request = CreateRequest(HttpMethod.Get, $"/api/providers/episodes?episodeid={sonarrEpisodeId}");
-
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, $"/api/providers/episodes?episodeid={sonarrEpisodeId}").ConfigureAwait(false);
-
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<SubtitleOption>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        _logger.LogInformation("Found {Count} subtitles for episode {EpisodeId}", result?.Data?.Count ?? 0, sonarrEpisodeId);
-        return result?.Data ?? [];
-    }
+        => SearchAsync($"/api/providers/episodes?episodeid={sonarrEpisodeId}", $"episode {sonarrEpisodeId}", language, timeoutSeconds, cancellationToken);
 
     /// <summary>
     /// Starts a Bazarr search, joins an identical in-flight one, or hands over the results of one that
     /// outran its caller's timeout. Callers that hit <paramref name="timeoutSeconds"/> get an in-progress
     /// result while the search keeps running - joining a search must never block longer than starting one.
     /// </summary>
-    private async Task<SubtitleSearchResult> SearchAsync(
-        string cacheKey,
-        string itemDescription,
-        Func<Task<IReadOnlyList<SubtitleOption>>> search,
-        int timeoutSeconds,
-        CancellationToken cancellationToken)
+    private async Task<SubtitleSearchResult> SearchAsync(string path, string item, string language, int timeoutSeconds, CancellationToken cancellationToken)
     {
+        var cacheKey = CacheKeyPrefix + path;
+
         // A search that outran its caller's timeout leaves its results for the next search, once
         if (_cache.TryGetValue(cacheKey, out IReadOnlyList<SubtitleOption>? cached) && cached != null)
         {
             _cache.Remove(cacheKey);
-            _logger.LogInformation("Returning background search results for {Item} ({Count} subtitles)", itemDescription, cached.Count);
+            _logger.LogInformation("Returning background search results for {Item} ({Count} subtitles)", item, cached.Count);
             return new SubtitleSearchResult { Subtitles = cached, FromCache = true };
         }
 
         // Lazy guarantees the Bazarr search starts exactly once even when callers race here.
         var searchTask = _inFlightSearches.GetOrAdd(
-            cacheKey,
-            key => new Lazy<Task<IReadOnlyList<SubtitleOption>>>(() => RunSearchAsync(search, key, itemDescription))).Value;
+            path,
+            _ => new Lazy<Task<IReadOnlyList<SubtitleOption>>>(() => RunSearchAsync(path, item, language))).Value;
 
         if (timeoutSeconds > 0)
         {
@@ -406,7 +242,7 @@ public class BazarrService : IBazarrService
                 _logger.LogInformation(
                     "Search timeout ({Timeout}s) reached for {Item}. Search continues in background.",
                     timeoutSeconds,
-                    itemDescription);
+                    item);
 
                 return new SubtitleSearchResult { Subtitles = [], SearchInProgress = true };
             }
@@ -423,107 +259,83 @@ public class BazarrService : IBazarrService
     /// Owns a single in-flight search: keeps the result for a caller that timed out and always releases
     /// the in-flight slot, whether the caller is still waiting or has already timed out.
     /// </summary>
-    private async Task<IReadOnlyList<SubtitleOption>> RunSearchAsync(
-        Func<Task<IReadOnlyList<SubtitleOption>>> search,
-        string cacheKey,
-        string itemDescription)
+    private async Task<IReadOnlyList<SubtitleOption>> RunSearchAsync(string path, string item, string language)
     {
         try
         {
-            var result = await search().ConfigureAwait(false);
-            _cache.Set(cacheKey, result, SearchResultCacheDuration);
-            _logger.LogInformation("Search completed for {Item}. Found {Count} subtitles.", itemDescription, result.Count);
+            _logger.LogInformation("Searching subtitles for {Item} in language {Language}. This may take a while...", item, language);
+
+            // CancellationToken.None so the search survives the Jellyfin request being cancelled
+            var result = await GetDataAsync<SubtitleOption>(path, CancellationToken.None).ConfigureAwait(false);
+            _cache.Set(CacheKeyPrefix + path, result, SearchResultCacheDuration);
+            _logger.LogInformation("Search completed for {Item}. Found {Count} subtitles.", item, result.Count);
 
             return result;
         }
         catch (Exception ex)
         {
             // Failures are deliberately not cached so the next search retries.
-            _logger.LogError(ex, "Search failed for {Item}", itemDescription);
+            _logger.LogError(ex, "Search failed for {Item}", item);
             throw;
         }
         finally
         {
-            _inFlightSearches.TryRemove(cacheKey, out _);
+            _inFlightSearches.TryRemove(path, out _);
         }
     }
 
     /// <inheritdoc />
-    public async Task<bool> DownloadMovieSubtitleAsync(DownloadRequest request, CancellationToken cancellationToken = default)
-    {
-        _logger.LogInformation("Downloading subtitle for movie {RadarrId} from {Provider}", request.RadarrId, request.Provider);
-
-        // POST to /api/providers/movies to download manually selected subtitle
-        var httpRequest = CreateRequest(HttpMethod.Post, "/api/providers/movies");
-        httpRequest.Content = JsonContent.Create(new
-        {
-            radarrid = request.RadarrId,
-            provider = request.Provider,
-            subtitle = request.Subtitle,
-            hi = request.Hi,
-            forced = request.Forced,
-            original_format = request.OriginalFormat
-        });
-
-        var response = await _httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-        var success = response.IsSuccessStatusCode;
-
-        if (success)
-        {
-            _logger.LogInformation("Successfully downloaded subtitle for movie {RadarrId}", request.RadarrId);
-        }
-        else
-        {
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogWarning(
-                "Failed to download subtitle for movie {RadarrId}: {StatusCode} - {Content}",
-                request.RadarrId,
-                response.StatusCode,
-                content);
-        }
-
-        return success;
-    }
+    public Task<bool> DownloadMovieSubtitleAsync(DownloadRequest request, CancellationToken cancellationToken = default)
+        => DownloadAsync(
+            "/api/providers/movies",
+            $"movie {request.RadarrId}",
+            request.Provider,
+            new
+            {
+                radarrid = request.RadarrId,
+                provider = request.Provider,
+                subtitle = request.Subtitle,
+                hi = request.Hi,
+                forced = request.Forced,
+                original_format = request.OriginalFormat
+            },
+            cancellationToken);
 
     /// <inheritdoc />
-    public async Task<bool> DownloadEpisodeSubtitleAsync(DownloadRequest request, CancellationToken cancellationToken = default)
+    public Task<bool> DownloadEpisodeSubtitleAsync(DownloadRequest request, CancellationToken cancellationToken = default)
+        => DownloadAsync(
+            "/api/providers/episodes",
+            $"episode {request.SonarrEpisodeId}",
+            request.Provider,
+            new
+            {
+                seriesid = request.SonarrSeriesId,
+                episodeid = request.SonarrEpisodeId,
+                provider = request.Provider,
+                subtitle = request.Subtitle,
+                hi = request.Hi,
+                forced = request.Forced,
+                original_format = request.OriginalFormat
+            },
+            cancellationToken);
+
+    private async Task<bool> DownloadAsync<T>(string path, string item, string provider, T body, CancellationToken cancellationToken)
     {
-        _logger.LogInformation(
-            "Downloading subtitle for episode {EpisodeId} from {Provider}",
-            request.SonarrEpisodeId,
-            request.Provider);
+        _logger.LogInformation("Downloading subtitle for {Item} from {Provider}", item, provider);
 
-        // POST to /api/providers/episodes to download manually selected subtitle
-        var httpRequest = CreateRequest(HttpMethod.Post, "/api/providers/episodes");
-        httpRequest.Content = JsonContent.Create(new
-        {
-            seriesid = request.SonarrSeriesId,
-            episodeid = request.SonarrEpisodeId,
-            provider = request.Provider,
-            subtitle = request.Subtitle,
-            hi = request.Hi,
-            forced = request.Forced,
-            original_format = request.OriginalFormat
-        });
+        using var request = CreateRequest(HttpMethod.Post, path);
+        request.Content = JsonContent.Create(body);
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
-        var response = await _httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-        var success = response.IsSuccessStatusCode;
-
-        if (success)
+        if (response.IsSuccessStatusCode)
         {
-            _logger.LogInformation("Successfully downloaded subtitle for episode {EpisodeId}", request.SonarrEpisodeId);
-        }
-        else
-        {
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogWarning(
-                "Failed to download subtitle for episode {EpisodeId}: {StatusCode} - {Content}",
-                request.SonarrEpisodeId,
-                response.StatusCode,
-                content);
+            _logger.LogInformation("Successfully downloaded subtitle for {Item}", item);
+            return true;
         }
 
-        return success;
+        var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogWarning("Failed to download subtitle for {Item}: {StatusCode} - {Content}", item, response.StatusCode, content);
+        return false;
     }
 
     /// <inheritdoc />
@@ -535,47 +347,19 @@ public class BazarrService : IBazarrService
         => GetHistoryCountAsync($"/api/episodes/history?episodeid={sonarrEpisodeId}&length=1", cancellationToken);
 
     private async Task<int> GetHistoryCountAsync(string path, CancellationToken cancellationToken)
-    {
-        var request = CreateRequest(HttpMethod.Get, path);
-        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        await ValidateResponseAsync(response, path).ConfigureAwait(false);
-
-        var result = await response.Content.ReadFromJsonAsync<BazarrResponse<object>>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        return result?.Total ?? 0;
-    }
+        => (await GetAsync<BazarrResponse<object>>(path, cancellationToken).ConfigureAwait(false))?.Total ?? 0;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<BazarrLanguage>> GetLanguagesAsync()
-    {
-        _logger.LogDebug("Fetching languages from Bazarr");
-
-        var request = CreateRequest(HttpMethod.Get, "/api/system/languages");
-
-        _logger.LogDebug("Sending request to {Uri}", request.RequestUri);
-        var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
-
-        _logger.LogDebug("Received response with status {StatusCode}", response.StatusCode);
-        await ValidateResponseAsync(response, "/api/system/languages").ConfigureAwait(false);
-
-        // Languages endpoint returns a direct array, not wrapped in { "data": [...] }
-        var result = await response.Content.ReadFromJsonAsync<List<BazarrLanguage>>().ConfigureAwait(false);
-        return result ?? (IReadOnlyList<BazarrLanguage>)new List<BazarrLanguage>();
-    }
+        // Unlike the other endpoints, this one answers with a bare array
+        => await GetAsync<List<BazarrLanguage>>("/api/system/languages", CancellationToken.None).ConfigureAwait(false) ?? [];
 
     /// <inheritdoc />
     public async Task<ConnectionTestResult> TestConnectionAsync()
     {
-        var url = _configProvider.BazarrUrl ?? "(null)";
-        var keyLength = (_configProvider.BazarrApiKey ?? string.Empty).Length;
-        _logger.LogInformation(
-            "TestConnectionAsync called - URL: {Url}, API Key Length: {KeyLength}",
-            url,
-            keyLength);
-
         try
         {
             var languages = await GetLanguagesAsync().ConfigureAwait(false);
-            _logger.LogInformation("TestConnectionAsync succeeded with {Count} languages", languages.Count);
             return new ConnectionTestResult
             {
                 Success = true,
@@ -613,17 +397,8 @@ public class BazarrService : IBazarrService
 
     private HttpRequestMessage CreateRequest(HttpMethod method, string endpoint)
     {
-        var baseUrl = (_configProvider.BazarrUrl ?? string.Empty).TrimEnd('/');
-        var apiKey = _configProvider.BazarrApiKey ?? string.Empty;
-
-        _logger.LogDebug(
-            "Creating request to {Url}{Endpoint} with API key length {KeyLength}",
-            baseUrl,
-            endpoint,
-            apiKey.Length);
-
-        var request = new HttpRequestMessage(method, $"{baseUrl}{endpoint}");
-        request.Headers.Add("X-API-KEY", apiKey);
+        var request = new HttpRequestMessage(method, _configProvider.BazarrUrl.TrimEnd('/') + endpoint);
+        request.Headers.Add("X-API-KEY", _configProvider.BazarrApiKey);
         return request;
     }
 
