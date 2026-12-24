@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Bazarr.Api.Models;
 using Jellyfin.Plugin.Bazarr.Services;
-using MediaBrowser.Controller.Entities.Movies;
-using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Controller.Subtitles;
@@ -82,14 +81,14 @@ public class BazarrSubtitleProvider : ISubtitleProvider
         if (request.IsAutomated)
         {
             _logger.LogDebug("Skipping automated subtitle search - Bazarr is designed for manual searches only");
-            return Enumerable.Empty<RemoteSubtitleInfo>();
+            return [];
         }
 
         var config = Plugin.Instance?.Configuration;
         if (config == null || string.IsNullOrEmpty(config.BazarrUrl) || string.IsNullOrEmpty(config.BazarrApiKey))
         {
             _logger.LogWarning("Bazarr is not configured. Please configure the plugin first");
-            return Enumerable.Empty<RemoteSubtitleInfo>();
+            return [];
         }
 
         _logger.LogDebug(
@@ -100,53 +99,19 @@ public class BazarrSubtitleProvider : ISubtitleProvider
 
         try
         {
-            var timeout = config.SearchTimeoutSeconds;
-
-            // Carried in the subtitle IDs for the post-download refresh
+            // Its ID is carried in the subtitle IDs for the post-download refresh
             var item = string.IsNullOrEmpty(request.MediaPath) ? null : _libraryManager.FindByPath(request.MediaPath, false);
-            var itemId = item?.Id ?? Guid.Empty;
 
-            if (request.ContentType == VideoContentType.Movie)
+            var isMovie = request.ContentType == VideoContentType.Movie;
+            if (!(isMovie ? config.EnableForMovies : config.EnableForEpisodes))
             {
-                if (!config.EnableForMovies)
-                {
-                    _logger.LogDebug("Movie subtitle search disabled in plugin settings");
-                    return Enumerable.Empty<RemoteSubtitleInfo>();
-                }
-
-                return await _movieHandler.SearchAsync(
-                    itemId,
-                    request.ProviderIds,
-                    request.Name,
-                    request.Language,
-                    request.TwoLetterISOLanguageName,
-                    timeout,
-                    cancellationToken).ConfigureAwait(false);
+                _logger.LogDebug("{ContentType} subtitle search is disabled in the plugin settings", request.ContentType);
+                return [];
             }
 
-            if (request.ContentType == VideoContentType.Episode)
-            {
-                if (!config.EnableForEpisodes)
-                {
-                    _logger.LogDebug("Episode subtitle search disabled in plugin settings");
-                    return Enumerable.Empty<RemoteSubtitleInfo>();
-                }
-
-                var series = (item as Episode)?.Series;
-
-                return await _episodeHandler.SearchAsync(
-                    itemId,
-                    request.ProviderIds,
-                    request.SeriesName,
-                    request.ParentIndexNumber,
-                    request.IndexNumber,
-                    request.Language,
-                    request.TwoLetterISOLanguageName,
-                    timeout,
-                    cancellationToken,
-                    series?.ProviderIds,
-                    series?.OriginalTitle).ConfigureAwait(false);
-            }
+            return isMovie
+                ? await _movieHandler.SearchAsync(request, item, config.SearchTimeoutSeconds, cancellationToken).ConfigureAwait(false)
+                : await _episodeHandler.SearchAsync(request, item, config.SearchTimeoutSeconds, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -154,8 +119,6 @@ public class BazarrSubtitleProvider : ISubtitleProvider
             _logger.LogError(ex, "Error searching Bazarr for subtitles");
             return SubtitlePlaceholder.SearchFailed(ex.Message);
         }
-
-        return Enumerable.Empty<RemoteSubtitleInfo>();
     }
 
     /// <inheritdoc />
@@ -168,7 +131,7 @@ public class BazarrSubtitleProvider : ISubtitleProvider
             throw new InvalidOperationException("This entry is a status message, not a subtitle. Run the search again once Bazarr has results.");
         }
 
-        // ID format: "{movie|episode}|{bazarrId}|provider|hi|forced|subtitle(escaped)|itemId"
+        // Built by SubtitleRows: "{movie|episode}|{bazarrId}|provider|hi|forced|subtitle(escaped)|itemId"
         var parts = id.Split('|');
         if (parts.Length < 7)
         {
@@ -176,12 +139,15 @@ public class BazarrSubtitleProvider : ISubtitleProvider
         }
 
         var itemType = parts[0];
-        var bazarrId = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
-        var provider = parts[2];
-        var hi = parts[3];
-        var forced = parts[4];
-        var subtitle = Uri.UnescapeDataString(parts[5]);
-        var itemId = Guid.Parse(parts[6], System.Globalization.CultureInfo.InvariantCulture);
+        var bazarrId = int.Parse(parts[1], CultureInfo.InvariantCulture);
+        var request = new DownloadRequest
+        {
+            Provider = parts[2],
+            Hi = parts[3],
+            Forced = parts[4],
+            Subtitle = Uri.UnescapeDataString(parts[5])
+        };
+        var itemId = Guid.Parse(parts[6], CultureInfo.InvariantCulture);
 
         // Bazarr queues the download and answers before the file exists; its history records the download once saved
         Func<Task<int>> historyCount = itemType == "movie"
@@ -192,33 +158,13 @@ public class BazarrSubtitleProvider : ISubtitleProvider
         bool success;
         if (itemType == "movie")
         {
-            var request = new Api.Models.DownloadRequest
-            {
-                RadarrId = bazarrId,
-                Provider = provider,
-                Subtitle = subtitle,
-                Hi = hi,
-                Forced = forced,
-                OriginalFormat = "False"
-            };
+            request.RadarrId = bazarrId;
             success = await _bazarrService.DownloadMovieSubtitleAsync(request, cancellationToken).ConfigureAwait(false);
         }
         else if (itemType == "episode")
         {
-            // For episodes, we need the series ID which we don't have in the subtitle ID
-            // We'll need to look it up from Bazarr
-            var seriesId = await _bazarrService.GetSeriesIdByEpisodeIdAsync(bazarrId, cancellationToken).ConfigureAwait(false);
-
-            var request = new Api.Models.DownloadRequest
-            {
-                SonarrSeriesId = seriesId,
-                SonarrEpisodeId = bazarrId,
-                Provider = provider,
-                Subtitle = subtitle,
-                Hi = hi,
-                Forced = forced,
-                OriginalFormat = "False"
-            };
+            request.SonarrEpisodeId = bazarrId;
+            request.SonarrSeriesId = await _bazarrService.GetSeriesIdByEpisodeIdAsync(bazarrId, cancellationToken).ConfigureAwait(false);
             success = await _bazarrService.DownloadEpisodeSubtitleAsync(request, cancellationToken).ConfigureAwait(false);
         }
         else

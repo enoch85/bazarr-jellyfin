@@ -65,6 +65,16 @@
             var BazarrConfig = {
                 pluginUniqueId: '72449d0e-7ba4-4ae7-a996-c00e6b06c8f8',
                 
+                save: async function() {
+                    const config = await ApiClient.getPluginConfiguration(BazarrConfig.pluginUniqueId);
+                    config.BazarrUrl = document.querySelector('#BazarrUrl').value;
+                    config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
+                    config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
+                    config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
+                    config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
+                    return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
+                },
+
                 testConnection: async function() {
                     const showResult = (text, color = '') => {
                         const line = document.createElement('p');
@@ -75,14 +85,7 @@
                     showResult('Saving configuration and testing connection...');
                     
                     try {
-                        // First, save the current form values to configuration
-                        const config = await ApiClient.getPluginConfiguration(BazarrConfig.pluginUniqueId);
-                        config.BazarrUrl = document.querySelector('#BazarrUrl').value;
-                        config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
-                        config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
-                        config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                        config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
-                        await ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
+                        await BazarrConfig.save();
                         
                         showResult('Testing connection...');
                         
@@ -124,15 +127,8 @@
             document.querySelector('#BazarrConfigForm')
                 .addEventListener('submit', function(e) {
                 Dashboard.showLoadingMsg();
-                ApiClient.getPluginConfiguration(BazarrConfig.pluginUniqueId).then(function (config) {
-                    config.BazarrUrl = document.querySelector('#BazarrUrl').value;
-                    config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
-                    config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
-                    config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                    config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
-                    ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config).then(function (result) {
-                        Dashboard.processPluginConfigurationUpdateResult(result);
-                    });
+                BazarrConfig.save().then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
                 });
 
                 e.preventDefault();
