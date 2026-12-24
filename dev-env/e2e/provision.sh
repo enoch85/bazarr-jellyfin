@@ -5,7 +5,7 @@ set -euo pipefail
 
 JF_ROOT="${JF_ROOT:-/opt/jf}"
 JF_URL="${JF_URL:-http://127.0.0.1:8096}"
-JF_VERSION="${JF_VERSION:-12.1}"
+JF_VERSION="${JF_VERSION:-12.4}"
 JF_USER=dev
 JF_PASS=dev123
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
