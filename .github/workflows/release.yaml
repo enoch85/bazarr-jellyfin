@@ -17,6 +17,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.version || github.ref_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +34,8 @@ jobs:
       - name: Get version from tag
         id: version
         run: |
-          if [ "${{ github.event_name }}" == "push" ]; then
-            VERSION="${{ github.ref_name }}"
-          else
-            VERSION="${{ github.event.inputs.version }}"
-          fi
           # Remove 'v' prefix if present
-          VERSION="${VERSION#v}"
+          VERSION="${TAG#v}"
           # Convert to .NET version format (e.g., 1.0.0 -> 1.0.0.0)
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             VERSION="${VERSION}.0"
@@ -47,8 +44,9 @@ jobs:
           echo "Plugin version: $VERSION"
 
       - name: Update version in csproj
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           sed -i "s/<AssemblyVersion>.*<\/AssemblyVersion>/<AssemblyVersion>$VERSION<\/AssemblyVersion>/" Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj
           sed -i "s/<FileVersion>.*<\/FileVersion>/<FileVersion>$VERSION<\/FileVersion>/" Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj
           echo "Updated csproj with version $VERSION"
@@ -70,22 +68,12 @@ jobs:
           echo "checksum=$CHECKSUM" >> $GITHUB_OUTPUT
           echo "ZIP checksum: $CHECKSUM"
 
-      - name: Get tag name
-        id: tag
-        run: |
-          if [ "${{ github.event_name }}" == "push" ]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="${{ github.event.inputs.version }}"
-          fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-
       - name: Update manifest
         if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CHECKSUM: ${{ steps.checksum.outputs.checksum }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          CHECKSUM="${{ steps.checksum.outputs.checksum }}"
-          TAG="${{ steps.tag.outputs.tag }}"
           TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           
           # Use jq to safely create JSON with proper escaping
@@ -101,11 +89,10 @@ jobs:
 
       - name: Create Release
         if: github.event_name == 'push'
-        id: create_release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: ${{ steps.tag.outputs.tag }}
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
           files: Jellyfin.Plugin.Bazarr.zip
           generate_release_notes: false
           draft: false
@@ -116,8 +103,6 @@ jobs:
       - name: Generate release notes
         if: github.event_name == 'push'
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          
           # Get previous tag (exclude current tag, get the next one)
           PREV_TAG=$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1)
           
@@ -167,7 +152,6 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           if git diff --quiet manifest.json; then
             echo "No manifest changes"
@@ -203,5 +187,5 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bazarr-jellyfin-${{ github.event.inputs.version }}
+          name: bazarr-jellyfin-${{ env.TAG }}
           path: Jellyfin.Plugin.Bazarr.zip
