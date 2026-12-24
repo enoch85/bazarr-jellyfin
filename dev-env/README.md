@@ -41,12 +41,7 @@ This will:
 
 ## First-Time Setup
 
-After running `./setup-dev.sh`, you may still need to:
-
-### Sonarr/Radarr
-1. Add root folders if not auto-added:
-   - Sonarr: Settings → Media Management → `/tv`
-   - Radarr: Settings → Media Management → `/movies`
+After running `./setup-dev.sh`:
 
 ### Bazarr
 1. Go to http://localhost:6767
@@ -60,66 +55,43 @@ Libraries and Bazarr plugin repository are pre-configured.
 2. Install the Bazarr plugin: Dashboard → Plugins → Catalog → Bazarr → Install
 3. Configure the plugin: Dashboard → Plugins → Bazarr
    - URL: `http://bazarr-dev:6767`
-   - API Key: `devkey123456789`
-
-## Plugin Configuration
-
-In Jellyfin's Bazarr plugin settings:
-- **Bazarr URL**: `http://bazarr-dev:6767` (use container name)
-- **API Key**: `devkey123456789`
+   - API Key: `devkey123456789012345`
 
 ## Mock Media Files
 
-Pre-created mock media structure:
+`setup-dev.sh` creates short test videos:
 ```
 media/
 ├── movies/
-│   ├── The Matrix (1999)/
-│   │   └── The.Matrix.1999.1080p.BluRay.x264.mkv
-│   └── Inception (2010)/
-│       └── Inception.2010.1080p.BluRay.x264.mkv
+│   ├── Big Buck Bunny (2008)/
+│   ├── Sintel (2010)/
+│   └── Tears of Steel (2012)/
 └── tv/
     ├── Breaking Bad/
-    │   ├── Season 01/
-    │   │   ├── Breaking.Bad.S01E01.Pilot.1080p.BluRay.x264.mkv
-    │   │   └── Breaking.Bad.S01E02.Cat's.in.the.Bag.1080p.BluRay.x264.mkv
-    │   └── Season 02/
-    │       └── Breaking.Bad.S02E01.Seven.Thirty-Seven.1080p.BluRay.x264.mkv
+    │   ├── Season 01/    S01E01, S01E02
+    │   └── Season 02/    S02E01
     └── The Office (US)/
-        └── Season 01/
-            └── The.Office.US.S01E01.Pilot.1080p.BluRay.x264.mkv
+        └── Season 01/    S01E01, S01E02
 ```
 
 ## API Testing
 
 Test Bazarr API:
 ```bash
-curl -H "X-API-KEY: devkey123456789" http://localhost:6767/api/system/status
-curl -H "X-API-KEY: devkey123456789" http://localhost:6767/api/system/languages
-curl -H "X-API-KEY: devkey123456789" http://localhost:6767/api/movies
-curl -H "X-API-KEY: devkey123456789" http://localhost:6767/api/series
-curl -H "X-API-KEY: devkey123456789" "http://localhost:6767/api/episodes?seriesid[]=1"
+curl -H "X-API-KEY: devkey123456789012345" http://localhost:6767/api/system/status
+curl -H "X-API-KEY: devkey123456789012345" http://localhost:6767/api/system/languages
+curl -H "X-API-KEY: devkey123456789012345" http://localhost:6767/api/movies
+curl -H "X-API-KEY: devkey123456789012345" http://localhost:6767/api/series
+curl -H "X-API-KEY: devkey123456789012345" "http://localhost:6767/api/episodes?seriesid[]=1"
 ```
-
-## Investigating Episode IDs
-
-To check what IDs Bazarr returns for episodes:
-```bash
-# Get all series
-curl -s -H "X-API-KEY: devkey123456789" http://localhost:6767/api/series | jq '.data[0]'
-
-# Get episodes for series ID 1
-curl -s -H "X-API-KEY: devkey123456789" "http://localhost:6767/api/episodes?seriesid[]=1" | jq '.data[0]'
-```
-
-Look for `sonarrEpisodeId` in the episode response - this is the key field for simplifying episode lookup.
 
 ## Reset Environment
 
+Everything in `config/` is generated, so this starts over with empty databases:
 ```bash
 docker compose down -v
-rm -rf config/bazarr/db config/sonarr/*.db config/radarr/*.db
-docker compose up -d
+sudo rm -rf config   # some of it belongs to the containers' root user
+./setup-dev.sh
 ```
 
 ## Troubleshooting
@@ -127,7 +99,7 @@ docker compose up -d
 ### Bazarr not connecting to Sonarr/Radarr
 - Ensure all containers are on the same Docker network (default)
 - Bazarr uses container names: `sonarr-dev:8989` and `radarr-dev:7878`
-- Check API keys match in Bazarr settings
+- Check that the API keys in Bazarr's settings match the table above
 
 ### Jellyfin not finding media
 - Ensure media folder has correct permissions
