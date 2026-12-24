@@ -53,8 +53,8 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
         // Act - Call twice
-        var result1 = await _service.GetMoviesAsync();
-        var result2 = await _service.GetMoviesAsync();
+        var result1 = await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
+        var result2 = await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert - Only ONE HTTP request should have been made
         Assert.Single(_mockHandler.CapturedRequests);
@@ -75,8 +75,8 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
 
         // Act
-        var result1 = await _service.GetSeriesAsync();
-        var result2 = await _service.GetSeriesAsync();
+        var result1 = await _service.GetSeriesAsync(TestContext.Current.CancellationToken);
+        var result2 = await _service.GetSeriesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(_mockHandler.CapturedRequests);
@@ -96,8 +96,8 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act - Call twice for same series
-        var result1 = await _service.GetEpisodesAsync(10);
-        var result2 = await _service.GetEpisodesAsync(10);
+        var result1 = await _service.GetEpisodesAsync(10, TestContext.Current.CancellationToken);
+        var result2 = await _service.GetEpisodesAsync(10, TestContext.Current.CancellationToken);
 
         // Assert - Only one request
         Assert.Single(_mockHandler.CapturedRequests);
@@ -116,8 +116,8 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodes2Json);
 
         // Act - Call for different series
-        var result1 = await _service.GetEpisodesAsync(10);
-        var result2 = await _service.GetEpisodesAsync(20);
+        var result1 = await _service.GetEpisodesAsync(10, TestContext.Current.CancellationToken);
+        var result2 = await _service.GetEpisodesAsync(20, TestContext.Current.CancellationToken);
 
         // Assert - Two requests made
         Assert.Equal(2, _mockHandler.CapturedRequests.Count);
@@ -139,8 +139,8 @@ public class BazarrServiceCachingTests : IDisposable
 
         // Act - two concurrent searches for the same movie, both with a 1s timeout
         var results = await Task.WhenAll(
-            _service.SearchMovieSubtitlesAsync(1, "en", 1),
-            _service.SearchMovieSubtitlesAsync(1, "en", 1));
+            _service.SearchMovieSubtitlesAsync(1, "en", 1, TestContext.Current.CancellationToken),
+            _service.SearchMovieSubtitlesAsync(1, "en", 1, TestContext.Current.CancellationToken));
 
         // Assert - both returned early, and only one search hit Bazarr
         Assert.All(results, r => Assert.True(r.SearchInProgress));
@@ -156,8 +156,8 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [] }""");
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [{ "provider": "p", "subtitle": "s", "language": "en" }] }""");
 
-        await _service.SearchMovieSubtitlesAsync(1, "en", 25);
-        var second = await _service.SearchMovieSubtitlesAsync(1, "en", 25);
+        await _service.SearchMovieSubtitlesAsync(1, "en", 25, TestContext.Current.CancellationToken);
+        var second = await _service.SearchMovieSubtitlesAsync(1, "en", 25, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, _mockHandler.CapturedRequests.Count);
         Assert.Single(second.Subtitles);
@@ -173,10 +173,10 @@ public class BazarrServiceCachingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [{ "provider": "p", "subtitle": "s", "language": "en" }] }""");
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [] }""");
 
-        var first = await _service.SearchMovieSubtitlesAsync(1, "en", 1);
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        var second = await _service.SearchMovieSubtitlesAsync(1, "en", 1);
-        var third = await _service.SearchMovieSubtitlesAsync(1, "en", 0);
+        var first = await _service.SearchMovieSubtitlesAsync(1, "en", 1, TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        var second = await _service.SearchMovieSubtitlesAsync(1, "en", 1, TestContext.Current.CancellationToken);
+        var third = await _service.SearchMovieSubtitlesAsync(1, "en", 0, TestContext.Current.CancellationToken);
 
         Assert.True(first.SearchInProgress);
         Assert.Single(second.Subtitles);

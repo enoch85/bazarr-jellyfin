@@ -117,7 +117,7 @@ public class BazarrServiceResponseValidationTests
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.GetMoviesAsync());
+            () => service.GetMoviesAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("HTML instead of JSON", exception.Message);
         Assert.Contains("Incorrect Bazarr URL", exception.Message);
@@ -134,7 +134,7 @@ public class BazarrServiceResponseValidationTests
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.GetSeriesAsync());
+            () => service.GetSeriesAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("redirect", exception.Message);
         Assert.Contains("intercepting", exception.Message.ToLowerInvariant());
@@ -202,7 +202,7 @@ public class BazarrServiceResponseValidationTests
         var service = CreateService(handler);
 
         // Act
-        var movies = await service.GetMoviesAsync();
+        var movies = await service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Single(movies);

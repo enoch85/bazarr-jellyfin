@@ -19,14 +19,14 @@ public abstract class JellyfinUiTest : IAsyncLifetime
 
     protected FakeBazarr Bazarr { get; private set; } = null!;
 
-    public virtual async Task InitializeAsync()
+    public virtual async ValueTask InitializeAsync()
     {
         Bazarr = new FakeBazarr(mediaRoot: Env("JF_MEDIA"));
         _playwright = await Playwright.CreateAsync();
         _browser = await _playwright.Chromium.LaunchAsync(new() { Args = ["--no-sandbox"] });
     }
 
-    public virtual async Task DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         await _browser.CloseAsync();
         _playwright.Dispose();
