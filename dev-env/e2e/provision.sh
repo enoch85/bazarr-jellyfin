@@ -154,7 +154,9 @@ cp "$JF_ROOT/plugin-build/Jellyfin.Plugin.Bazarr.dll" "$JF_ROOT/data/plugins/Baz
 
 # --- 4. Start ---------------------------------------------------------------------
 log "starting Jellyfin"
-(cd "$JF_ROOT/jellyfin" && nohup ./jellyfin \
+# The dead proxy keeps Jellyfin offline. While a new library is not resolved yet, Jellyfin ignores
+# its fetcher settings, looks the shows up online and renames them.
+(cd "$JF_ROOT/jellyfin" && https_proxy=http://127.0.0.1:9 nohup ./jellyfin \
     --datadir "$JF_ROOT/data" --cachedir "$JF_ROOT/cache" \
     --webdir "$JF_ROOT/jellyfin/jellyfin-web" --ffmpeg "$(command -v ffmpeg)" \
     > "$JF_ROOT/jellyfin.log" 2>&1 &)
@@ -184,7 +186,7 @@ TOKEN=$(curl -sS --max-time 30 -X POST "$JF_URL/Users/AuthenticateByName" -H 'Co
 [ -n "$TOKEN" ] || { log "authentication failed"; exit 1; }
 
 # --- 6. Library -------------------------------------------------------------------
-# Metadata fetchers are off: no outbound calls, IDs come from the folder name.
+# Metadata fetchers are off: IDs come from the folder name.
 log "adding movie library"
 api -o /dev/null -X POST "$JF_URL/Library/VirtualFolders?name=Movies&collectionType=movies&refreshLibrary=true" \
     -H 'Content-Type: application/json' \
