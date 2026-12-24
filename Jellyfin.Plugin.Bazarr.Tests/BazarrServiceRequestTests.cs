@@ -53,7 +53,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
         // Act
-        await _service.GetMoviesAsync();
+        await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;
@@ -72,7 +72,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
         // Act
-        await _service.GetMoviesAsync();
+        await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;
@@ -92,7 +92,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
 
         // Act
-        await _service.GetSeriesAsync();
+        await _service.GetSeriesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;
@@ -112,7 +112,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act
-        await _service.GetEpisodesAsync(42);
+        await _service.GetEpisodesAsync(42, TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;
@@ -151,7 +151,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, subtitlesJson);
 
         // Act
-        await _service.SearchMovieSubtitlesAsync(123, "en");
+        await _service.SearchMovieSubtitlesAsync(123, "en", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;
@@ -172,7 +172,7 @@ public class BazarrServiceRequestTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, subtitlesJson);
 
         // Act
-        await _service.SearchEpisodeSubtitlesAsync(456, "en");
+        await _service.SearchEpisodeSubtitlesAsync(456, "en", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var request = _mockHandler.LastRequest;

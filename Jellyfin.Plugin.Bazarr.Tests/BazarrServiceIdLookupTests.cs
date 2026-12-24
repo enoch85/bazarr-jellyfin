@@ -62,7 +62,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
         // Act - Search with uppercase (could come from Jellyfin metadata)
-        var result = await _service.FindRadarrIdByImdbAsync("TT0137523");
+        var result = await _service.FindRadarrIdByImdbAsync("TT0137523", TestContext.Current.CancellationToken);
 
         // Assert - Must find it despite case difference
         Assert.Equal(2, result);
@@ -86,7 +86,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
         // Act - Search with partial IMDB ID
-        var result = await _service.FindRadarrIdByImdbAsync("tt013");
+        var result = await _service.FindRadarrIdByImdbAsync("tt013", TestContext.Current.CancellationToken);
 
         // Assert - Must not match
         Assert.Null(result);
@@ -127,7 +127,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act - Find Breaking Bad S01E02
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 2);
+        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 2, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert - Must return episode 101 (S01E02)
         Assert.Equal(101, result);
@@ -161,7 +161,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act - Look for S01E01 which doesn't exist
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1);
+        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert - Must be null, don't return S02E01 just because episode number matches
         Assert.Null(result);
@@ -185,7 +185,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         // Note: We don't queue an episode response - if it's called, test will fail
 
         // Act - Look for series that doesn't exist
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1);
+        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(result);
@@ -225,7 +225,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act - Find Landman S02E04 by IMDB ID
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 2, episode: 4);
+        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 2, episode: 4, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3733, result);
@@ -257,7 +257,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
 
         // Act - Search with uppercase
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("TT14186672", season: 2, episode: 4);
+        var result = await _service.FindSonarrEpisodeIdByImdbAsync("TT14186672", season: 2, episode: 4, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3733, result);
@@ -280,7 +280,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
 
         // Act - Look for a different IMDB ID
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 1, episode: 1);
+        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(result);
@@ -310,7 +310,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, episodeJson);
 
         // Act
-        var result = await _service.GetSeriesIdByEpisodeIdAsync(32180);
+        var result = await _service.GetSeriesIdByEpisodeIdAsync(32180, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(840, result);
@@ -329,7 +329,7 @@ public class BazarrServiceIdLookupTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [] }""");
 
         // Act & Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetSeriesIdByEpisodeIdAsync(999));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetSeriesIdByEpisodeIdAsync(999, TestContext.Current.CancellationToken));
         Assert.Single(_mockHandler.CapturedRequests);
     }
 

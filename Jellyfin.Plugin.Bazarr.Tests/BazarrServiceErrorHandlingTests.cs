@@ -111,7 +111,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<HttpRequestException>(
-            () => _service.GetMoviesAsync());
+            () => _service.GetMoviesAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<HttpRequestException>(
-            () => _service.SearchMovieSubtitlesAsync(1, "en"));
+            () => _service.SearchMovieSubtitlesAsync(1, "en", cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpStatusCode.InternalServerError, exception.StatusCode);
         Assert.Contains("All providers are throttled", exception.Message, StringComparison.Ordinal);
@@ -142,7 +142,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [] }""");
 
         // Act
-        var result = await _service.GetMoviesAsync();
+        var result = await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(result);
@@ -159,7 +159,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
         _mockHandler.QueueResponse(HttpStatusCode.OK, """{ }""");
 
         // Act
-        var result = await _service.GetMoviesAsync();
+        var result = await _service.GetMoviesAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(result);
@@ -184,7 +184,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
         };
 
         // Act
-        var result = await _service.DownloadMovieSubtitleAsync(request);
+        var result = await _service.DownloadMovieSubtitleAsync(request, TestContext.Current.CancellationToken);
 
         // Assert - Should return false, not throw
         Assert.False(result);
@@ -209,7 +209,7 @@ public class BazarrServiceErrorHandlingTests : IDisposable
         };
 
         // Act
-        var result = await _service.DownloadMovieSubtitleAsync(request);
+        var result = await _service.DownloadMovieSubtitleAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result);

@@ -60,7 +60,7 @@ public class DownloadTests : JellyfinUiTest
     {
         var itemId = await FindEpisodeAsync("Hotel Show [tvdbid-8008]");
 
-        using var response = await Api.PostAsJsonAsync($"Bazarr/Download/{itemId}", new { provider = "opensubtitlescom", subtitle = "pickled-download" });
+        using var response = await Api.PostAsJsonAsync($"Bazarr/Download/{itemId}", new { provider = "opensubtitlescom", subtitle = "pickled-download" }, cancellationToken: TestContext.Current.CancellationToken);
 
         response.EnsureSuccessStatusCode();
         var post = Assert.Single(Bazarr.Requests, r => r.Method == "POST");
@@ -93,7 +93,7 @@ public class DownloadTests : JellyfinUiTest
         Assert.StartsWith("Search failed", row.GetProperty("Name").GetString(), StringComparison.Ordinal);
 
         var log = LogMark();
-        using var response = await Api.PostAsync($"Items/{itemId}/RemoteSearch/Subtitles/{row.GetProperty("Id").GetString()}", null);
+        using var response = await Api.PostAsync($"Items/{itemId}/RemoteSearch/Subtitles/{row.GetProperty("Id").GetString()}", null, TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
 
         await WaitForLogAsync(log, "This entry is a status message, not a subtitle");

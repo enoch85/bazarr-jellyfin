@@ -14,13 +14,13 @@ public class SettingsPageTests : JellyfinUiTest
 
     private string _originalConfiguration = null!;
 
-    public override async Task InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
         _originalConfiguration = await Api.GetStringAsync($"Plugins/{PluginId}/Configuration");
     }
 
-    public override async Task DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         using var content = new StringContent(_originalConfiguration, Encoding.UTF8, "application/json");
         (await Api.PostAsync($"Plugins/{PluginId}/Configuration", content)).EnsureSuccessStatusCode();
