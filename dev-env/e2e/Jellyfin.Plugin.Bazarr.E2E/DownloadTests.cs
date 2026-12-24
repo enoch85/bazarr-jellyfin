@@ -12,7 +12,7 @@ namespace Jellyfin.Plugin.Bazarr.E2E;
 /// </summary>
 public class DownloadTests : JellyfinUiTest
 {
-    private const string MovieDir = "movies/Memento (2000) [imdbid-tt0209144]";
+    private const string MovieDir = "movies/Charlie Movie (2003) [imdbid-tt90000003]";
 
     [Fact]
     public async Task Movie_DownloadIsRequestedFromBazarr_SavedBesideTheFile_AndPickedUpByJellyfin()
@@ -21,9 +21,9 @@ public class DownloadTests : JellyfinUiTest
         var folder = await FreshFolderAsync(itemId, MovieDir);
 
         var log = LogMark();
-        await DownloadFromDialogAsync(itemId, "Memento.2000.1080p.BluRay.x264.OK");
+        await DownloadFromDialogAsync(itemId, "Charlie.Movie.2003.1080p.BluRay.x264.OK");
 
-        await AssertDownloadedAsync(itemId, folder, "Memento.2000.1080p.BluRay.x264.en.srt", log);
+        await AssertDownloadedAsync(itemId, folder, "Charlie.Movie.2003.1080p.BluRay.x264.en.srt", log);
         var post = Assert.Single(Bazarr.Requests, r => r.Method == "POST");
         Assert.Equal("/api/providers/movies", post.PathAndQuery);
         Assert.Equal(FakeBazarr.ApiKey, post.ApiKey);
@@ -74,7 +74,7 @@ public class DownloadTests : JellyfinUiTest
         var itemId = Env("JF_ITEM_DOWNLOAD");
         var folder = await FreshFolderAsync(itemId, MovieDir);
 
-        await DownloadFromDialogAsync(itemId, "Memento.2000.1080p.BluRay.x264.REFUSED");
+        await DownloadFromDialogAsync(itemId, "Charlie.Movie.2003.1080p.BluRay.x264.REFUSED");
 
         await WaitForAsync(() => Task.FromResult(Bazarr.FinishedJobs == 1), "Bazarr to finish the download job");
         Assert.Single(Bazarr.Requests, r => r.Method == "POST");
@@ -87,7 +87,7 @@ public class DownloadTests : JellyfinUiTest
     {
         // The throttled movie is answered with a status row; its id is the one Jellyfin hands the plugin.
         var itemId = Env("JF_ITEM_THROTTLED");
-        var folder = Path.Combine(Env("JF_MEDIA"), "movies/The Matrix (1999) [imdbid-tt0133093]");
+        var folder = Path.Combine(Env("JF_MEDIA"), "movies/Alpha Movie (2001) [imdbid-tt90000001]");
         using var search = await GetJsonAsync($"Items/{itemId}/RemoteSearch/Subtitles/eng");
         var row = Assert.Single(search.RootElement.EnumerateArray());
         Assert.StartsWith("Search failed", row.GetProperty("Name").GetString(), StringComparison.Ordinal);

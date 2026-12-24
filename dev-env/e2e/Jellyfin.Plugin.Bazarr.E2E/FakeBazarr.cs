@@ -79,24 +79,24 @@ public sealed class FakeBazarr : IDisposable
             ("/markup/api/system/languages", _) => (500, "\"<b>proxy</b> error\"\n"),
             ("/api/movies", _) => (200, """
                 {"data":[
-                  {"radarrId":1,"title":"The Matrix","imdbId":"tt0133093","path":"/movies/The Matrix (1999)/matrix.mkv"},
-                  {"radarrId":2,"title":"Inception","imdbId":"tt1375666","path":"/movies/Inception (2010)/inception.mkv"},
-                  {"radarrId":3,"title":"Memento","imdbId":"tt0209144","path":"/movies/Memento (2000)/memento.mkv"}
+                  {"radarrId":1,"title":"Alpha Movie","imdbId":"tt90000001","path":"/movies/Alpha Movie (2001)/alpha.mkv"},
+                  {"radarrId":2,"title":"Bravo Movie","imdbId":"tt90000002","path":"/movies/Bravo Movie (2002)/bravo.mkv"},
+                  {"radarrId":3,"title":"Charlie Movie","imdbId":"tt90000003","path":"/movies/Charlie Movie (2003)/charlie.mkv"}
                 ],"total":3}
                 """),
             ("/api/providers/movies", "radarrid=1") => (500, "\"All providers are throttled\"\n"),
             ("/api/providers/movies", "radarrid=2") => (200, """
                 {"data":[{"provider":"opensubtitlescom","subtitle":"pickled","language":"en","score":98,
-                  "release_info":["Inception.2010.1080p.BluRay.x264"],"matches":["hash"],
+                  "release_info":["Bravo.Movie.2002.1080p.BluRay.x264"],"matches":["hash"],
                   "original_format":"False","hearing_impaired":"False","forced":"False","uploader":"someone"},
                  {"provider":"opensubtitlescom","subtitle":"pickled-hi","language":"en","score":90,
-                  "release_info":["Inception.2010.720p.WEB.SDH"],"matches":[],
+                  "release_info":["Bravo.Movie.2002.720p.WEB.SDH"],"matches":[],
                   "original_format":"False","hearing_impaired":"True","forced":"False","uploader":"someone"},
                  {"provider":"opensubtitlescom","subtitle":"pickled-forced","language":"en","score":85,
-                  "release_info":["Inception.2010.720p.WEB.FORCED"],"matches":[],
+                  "release_info":["Bravo.Movie.2002.720p.WEB.FORCED"],"matches":[],
                   "original_format":"False","hearing_impaired":"False","forced":"True","uploader":"someone"}]}
                 """),
-            ("/api/providers/movies", "radarrid=3") => (200, Options("Memento.2000.1080p.BluRay.x264")),
+            ("/api/providers/movies", "radarrid=3") => (200, Options("Charlie.Movie.2003.1080p.BluRay.x264")),
             ("/api/movies/history" or "/api/episodes/history", _) =>
                 (200, Json(new { data = Array.Empty<object>(), total = _history.GetValueOrDefault(query.Split('&')[0]) })),
             ("/api/series", _) => (200, Json(new { data = Series.Select(x => x.ToJson()), total = Series.Length })),
@@ -147,7 +147,7 @@ public sealed class FakeBazarr : IDisposable
         switch (path)
         {
             case "/api/providers/movies" when Text("radarrid") == "3":
-                target = "movies/Memento (2000) [imdbid-tt0209144]/Memento.2000.1080p.BluRay.x264";
+                target = "movies/Charlie Movie (2003) [imdbid-tt90000003]/Charlie.Movie.2003.1080p.BluRay.x264";
                 history = "radarrid=3";
                 break;
             case "/api/providers/episodes" when Text("episodeid") == "85" && Text("seriesid") == "8":
