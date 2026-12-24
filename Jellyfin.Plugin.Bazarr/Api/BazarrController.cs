@@ -4,9 +4,12 @@ using System.Net.Mime;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Bazarr.Api.Models;
 using Jellyfin.Plugin.Bazarr.Services;
+using MediaBrowser.Common.Api;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,12 +22,13 @@ namespace Jellyfin.Plugin.Bazarr.Api;
 /// </summary>
 [ApiController]
 [Route("Bazarr")]
-[Authorize]
+[Authorize(Policy = Policies.SubtitleManagement)]
 [Produces(MediaTypeNames.Application.Json)]
 public class BazarrController : ControllerBase
 {
     private readonly IBazarrService _bazarrService;
     private readonly ILibraryManager _libraryManager;
+    private readonly IAuthorizationContext _authorizationContext;
     private readonly ILogger<BazarrController> _logger;
 
     /// <summary>
@@ -32,14 +36,17 @@ public class BazarrController : ControllerBase
     /// </summary>
     /// <param name="bazarrService">Instance of <see cref="IBazarrService"/>.</param>
     /// <param name="libraryManager">Instance of <see cref="ILibraryManager"/>.</param>
+    /// <param name="authorizationContext">Instance of <see cref="IAuthorizationContext"/>.</param>
     /// <param name="logger">Instance of <see cref="ILogger{BazarrController}"/>.</param>
     public BazarrController(
         IBazarrService bazarrService,
         ILibraryManager libraryManager,
+        IAuthorizationContext authorizationContext,
         ILogger<BazarrController> logger)
     {
         _bazarrService = bazarrService;
         _libraryManager = libraryManager;
+        _authorizationContext = authorizationContext;
         _logger = logger;
     }
 
@@ -58,7 +65,7 @@ public class BazarrController : ControllerBase
         [FromRoute, Required] Guid itemId,
         [FromQuery] string language = "en")
     {
-        var item = _libraryManager.GetItemById(itemId);
+        var item = await FindItemAsync(itemId).ConfigureAwait(false);
         if (item == null)
         {
             return NotFound("Item not found");
@@ -116,7 +123,7 @@ public class BazarrController : ControllerBase
         [FromRoute, Required] Guid itemId,
         [FromBody, Required] DownloadRequest request)
     {
-        var item = _libraryManager.GetItemById(itemId);
+        var item = await FindItemAsync(itemId).ConfigureAwait(false);
         if (item == null)
         {
             return NotFound("Item not found");
@@ -174,6 +181,7 @@ public class BazarrController : ControllerBase
     /// <response code="200">Connection test result.</response>
     /// <returns>The connection test result.</returns>
     [HttpPost("TestConnection")]
+    [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<ConnectionTestResult>> TestConnection()
     {
@@ -193,6 +201,13 @@ public class BazarrController : ControllerBase
     {
         var languages = await _bazarrService.GetLanguagesAsync().ConfigureAwait(false);
         return Ok(languages);
+    }
+
+    private async Task<BaseItem?> FindItemAsync(Guid itemId)
+    {
+        // Null when the user has no access to the item, as in Jellyfin's own subtitle endpoints
+        var authorization = await _authorizationContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
+        return _libraryManager.GetItemById<BaseItem>(itemId, authorization.UserId);
     }
 
     private async Task<int?> ResolveRadarrIdAsync(Movie movie)
