@@ -1,337 +1,113 @@
-using System.Net;
-using Jellyfin.Plugin.Bazarr.Api.Models;
-using Jellyfin.Plugin.Bazarr.Services;
 using Jellyfin.Plugin.Bazarr.Tests.Helpers;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
-using Moq;
 
 namespace Jellyfin.Plugin.Bazarr.Tests;
 
 /// <summary>
-/// Tests for BazarrService that verify critical ID lookup logic.
-/// These tests ensure the service correctly maps external IDs (IMDB, TVDB)
-/// to internal Radarr/Sonarr IDs. A bug here would mean:
-/// - Subtitles downloaded for the wrong movie/episode
-/// - Unable to find items that exist in Bazarr
+/// The lookups from IMDB and TVDB IDs to Radarr and Sonarr IDs. A wrong match downloads another item's subtitle.
 /// </summary>
-public class BazarrServiceIdLookupTests : IDisposable
+public class BazarrServiceIdLookupTests : BazarrServiceTest
 {
-    private readonly MockHttpMessageHandler _mockHandler;
-    private readonly HttpClient _httpClient;
-    private readonly IMemoryCache _cache;
-    private readonly Mock<ILogger<BazarrService>> _loggerMock;
-    private readonly MockConfigProvider _configProvider;
-    private readonly BazarrService _service;
-
-    public BazarrServiceIdLookupTests()
-    {
-        _mockHandler = new MockHttpMessageHandler();
-        _httpClient = new HttpClient(_mockHandler);
-        _cache = new MemoryCache(new MemoryCacheOptions());
-        _loggerMock = new Mock<ILogger<BazarrService>>();
-        _configProvider = new MockConfigProvider();
-        _service = new BazarrService(_httpClient, _cache, _loggerMock.Object, _configProvider);
-    }
-
-    public void Dispose()
-    {
-        _httpClient.Dispose();
-        _cache.Dispose();
-        GC.SuppressFinalize(this);
-    }
-
-    #region FindRadarrIdByImdbAsync Tests
-
-    /// <summary>
-    /// CRITICAL: IMDB is the only movie key Bazarr exposes.
-    /// Verify case-insensitive matching (IMDB IDs could be "tt0137523" or "TT0137523").
-    /// </summary>
-    [Fact]
-    public async Task FindRadarrIdByImdbAsync_WhenMovieExists_IsCaseInsensitive()
-    {
-        // Arrange - Bazarr stores IMDB ID in lowercase
-        var moviesJson = """
+    private const string Series = """
         {
             "data": [
-                { "radarrId": 1, "title": "The Matrix", "imdbId": "tt0133093" },
-                { "radarrId": 2, "title": "Fight Club", "imdbId": "tt0137523" }
+                { "sonarrSeriesId": 10, "title": "Test Show A", "tvdbId": 1010, "imdbId": "tt90000010" },
+                { "sonarrSeriesId": 20, "title": "Test Show B", "tvdbId": 2020 },
+                { "sonarrSeriesId": 30, "title": "Test Show C", "tvdbId": 3030, "imdbId": "tt90000030" }
             ]
         }
         """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
 
-        // Act - Search with uppercase (could come from Jellyfin metadata)
-        var result = await _service.FindRadarrIdByImdbAsync("TT0137523", TestContext.Current.CancellationToken);
+    private const string Episodes = """
+        {
+            "data": [
+                { "sonarrEpisodeId": 101, "season": 1, "episode": 1 },
+                { "sonarrEpisodeId": 102, "season": 1, "episode": 2 },
+                { "sonarrEpisodeId": 201, "season": 2, "episode": 1 },
+                { "sonarrEpisodeId": 204, "season": 2, "episode": 4 }
+            ]
+        }
+        """;
 
-        // Assert - Must find it despite case difference
-        Assert.Equal(2, result);
-    }
-
-    /// <summary>
-    /// Verify exact IMDB matching - don't match partial strings.
-    /// "tt013" should not match "tt0137523".
-    /// </summary>
-    [Fact]
-    public async Task FindRadarrIdByImdbAsync_RequiresExactMatch()
+    [Theory]
+    [InlineData("tt9000002", 2)]
+    [InlineData("TT9000002", 2)]
+    [InlineData("tt900", null)]
+    public async Task FindRadarrIdByImdbAsync_MatchesTheWholeIdInAnyCase(string imdbId, int? expected)
     {
-        // Arrange
-        var moviesJson = """
-        {
-            "data": [
-                { "radarrId": 1, "title": "Fight Club", "imdbId": "tt0137523" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, moviesJson);
+        QueueJson("""
+            {
+                "data": [
+                    { "radarrId": 1, "title": "Test Movie A", "imdbId": "tt9000001" },
+                    { "radarrId": 2, "title": "Test Movie B", "imdbId": "tt9000002" }
+                ]
+            }
+            """);
 
-        // Act - Search with partial IMDB ID
-        var result = await _service.FindRadarrIdByImdbAsync("tt013", TestContext.Current.CancellationToken);
-
-        // Assert - Must not match
-        Assert.Null(result);
+        Assert.Equal(expected, await Service.FindRadarrIdByImdbAsync(imdbId, Token));
     }
 
-    #endregion
-
-    #region FindSonarrEpisodeIdAsync Tests
-
-    /// <summary>
-    /// CRITICAL: Episode lookup requires finding the series first, then the episode.
-    /// This tests the full chain: TVDB -> Sonarr Series ID -> Episode.
-    /// </summary>
-    [Fact]
-    public async Task FindSonarrEpisodeIdAsync_WhenEpisodeExists_ReturnsCorrectId()
+    [Theory]
+    [InlineData(1, 2, 102)]
+    [InlineData(2, 1, 201)]
+    [InlineData(2, 2, null)]
+    [InlineData(0, 1, null)]
+    public async Task FindSonarrEpisodeIdAsync_MatchesSeasonAndEpisode(int season, int episode, int? expected)
     {
-        // Arrange - Series lookup
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 10, "title": "Breaking Bad", "tvdbId": 81189 },
-                { "sonarrSeriesId": 20, "title": "The Office", "tvdbId": 73244 }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
+        QueueJson(Series);
+        QueueJson(Episodes);
 
-        // Arrange - Episode lookup for series 10 (Breaking Bad)
-        var episodesJson = """
-        {
-            "data": [
-                { "sonarrEpisodeId": 100, "sonarrSeriesId": 10, "season": 1, "episode": 1, "title": "Pilot" },
-                { "sonarrEpisodeId": 101, "sonarrSeriesId": 10, "season": 1, "episode": 2, "title": "Cat's in the Bag..." },
-                { "sonarrEpisodeId": 150, "sonarrSeriesId": 10, "season": 2, "episode": 1, "title": "Seven Thirty-Seven" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
-
-        // Act - Find Breaking Bad S01E02
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 2, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert - Must return episode 101 (S01E02)
-        Assert.Equal(101, result);
+        Assert.Equal(expected, await Service.FindSonarrEpisodeIdAsync(2020, season, episode, Token));
+        Assert.Equal("/api/episodes?seriesid[]=20", Bazarr.Requests[1].RequestUri?.PathAndQuery);
     }
 
-    /// <summary>
-    /// CRITICAL: Don't match episodes from wrong season.
-    /// S02E01 should not match when looking for S01E01.
-    /// </summary>
-    [Fact]
-    public async Task FindSonarrEpisodeIdAsync_MustMatchBothSeasonAndEpisode()
-    {
-        // Arrange - Series
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 10, "title": "Breaking Bad", "tvdbId": 81189 }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
-
-        // Arrange - Only has S02E01, not S01E01
-        var episodesJson = """
-        {
-            "data": [
-                { "sonarrEpisodeId": 150, "sonarrSeriesId": 10, "season": 2, "episode": 1, "title": "Seven Thirty-Seven" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
-
-        // Act - Look for S01E01 which doesn't exist
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert - Must be null, don't return S02E01 just because episode number matches
-        Assert.Null(result);
-    }
-
-    /// <summary>
-    /// When series doesn't exist in Bazarr, should return null early.
-    /// </summary>
     [Fact]
     public async Task FindSonarrEpisodeIdAsync_WhenSeriesNotFound_ReturnsNullWithoutEpisodeCall()
     {
-        // Arrange - Series list doesn't include our show
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 20, "title": "The Office", "tvdbId": 73244 }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
-        // Note: We don't queue an episode response - if it's called, test will fail
+        QueueJson(Series);
 
-        // Act - Look for series that doesn't exist
-        var result = await _service.FindSonarrEpisodeIdAsync(81189, season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Null(result);
-        // Verify only one request was made (series lookup, not episodes)
-        Assert.Single(_mockHandler.CapturedRequests);
+        Assert.Null(await Service.FindSonarrEpisodeIdAsync(4040, 1, 1, Token));
+        Assert.Single(Bazarr.Requests);
     }
 
-    #endregion
-
-    #region FindSonarrEpisodeIdByImdbAsync Tests
-
-    /// <summary>
-    /// CRITICAL: IMDB ID-based episode lookup, for series that TVDB does not match.
-    /// </summary>
-    [Fact]
-    public async Task FindSonarrEpisodeIdByImdbAsync_WhenSeriesExists_ReturnsCorrectEpisodeId()
+    [Theory]
+    [InlineData("tt90000030")]
+    [InlineData("TT90000030")]
+    public async Task FindSonarrEpisodeIdByImdbAsync_MatchesInAnyCase(string imdbId)
     {
-        // Arrange - Series lookup
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 88, "title": "Landman", "tvdbId": 397424, "imdbId": "tt14186672" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
+        QueueJson(Series);
+        QueueJson(Episodes);
 
-        // Arrange - Episode lookup
-        var episodesJson = """
-        {
-            "data": [
-                { "sonarrEpisodeId": 3732, "sonarrSeriesId": 88, "season": 2, "episode": 3, "title": "Almost a Home" },
-                { "sonarrEpisodeId": 3733, "sonarrSeriesId": 88, "season": 2, "episode": 4, "title": "Dancing Rainbows" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
-
-        // Act - Find Landman S02E04 by IMDB ID
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 2, episode: 4, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(3733, result);
+        Assert.Equal(204, await Service.FindSonarrEpisodeIdByImdbAsync(imdbId, 2, 4, Token));
+        Assert.Equal("/api/episodes?seriesid[]=30", Bazarr.Requests[1].RequestUri?.PathAndQuery);
     }
 
-    /// <summary>
-    /// IMDB lookup should be case-insensitive.
-    /// </summary>
     [Fact]
-    public async Task FindSonarrEpisodeIdByImdbAsync_IsCaseInsensitive()
+    public async Task FindSonarrEpisodeIdByImdbAsync_WhenSeriesNotFound_ReturnsNullWithoutEpisodeCall()
     {
-        // Arrange
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 88, "title": "Landman", "tvdbId": 397424, "imdbId": "tt14186672" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
+        QueueJson(Series);
 
-        var episodesJson = """
-        {
-            "data": [
-                { "sonarrEpisodeId": 3733, "sonarrSeriesId": 88, "season": 2, "episode": 4, "title": "Dancing Rainbows" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, episodesJson);
-
-        // Act - Search with uppercase
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("TT14186672", season: 2, episode: 4, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(3733, result);
+        Assert.Null(await Service.FindSonarrEpisodeIdByImdbAsync("tt90000040", 1, 1, Token));
+        Assert.Single(Bazarr.Requests);
     }
 
     /// <summary>
-    /// When series IMDB ID doesn't match any series, return null.
-    /// </summary>
-    [Fact]
-    public async Task FindSonarrEpisodeIdByImdbAsync_WhenSeriesNotFound_ReturnsNull()
-    {
-        // Arrange - No matching series
-        var seriesJson = """
-        {
-            "data": [
-                { "sonarrSeriesId": 10, "title": "Breaking Bad", "tvdbId": 81189, "imdbId": "tt0903747" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, seriesJson);
-
-        // Act - Look for a different IMDB ID
-        var result = await _service.FindSonarrEpisodeIdByImdbAsync("tt14186672", season: 1, episode: 1, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Null(result);
-        // Should only make one request (series lookup)
-        Assert.Single(_mockHandler.CapturedRequests);
-    }
-
-    #endregion
-
-    #region GetSeriesIdByEpisodeIdAsync Tests
-
-    /// <summary>
-    /// The series lookup must ask Bazarr for the single episode, not walk every series' episode list
-    /// (one request per series made episode searches take minutes on large libraries).
+    /// Walking every series' episodes instead took minutes on large libraries.
     /// </summary>
     [Fact]
     public async Task GetSeriesIdByEpisodeIdAsync_UsesSingleEpisodeRequest()
     {
-        // Arrange
-        var episodeJson = """
-        {
-            "data": [
-                { "sonarrEpisodeId": 32180, "sonarrSeriesId": 840, "season": 1, "episode": 2, "title": "Great Britain" }
-            ]
-        }
-        """;
-        _mockHandler.QueueResponse(HttpStatusCode.OK, episodeJson);
+        QueueJson("""{ "data": [{ "sonarrEpisodeId": 202, "sonarrSeriesId": 20, "season": 1, "episode": 2 }] }""");
 
-        // Act
-        var result = await _service.GetSeriesIdByEpisodeIdAsync(32180, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(840, result);
-        var request = Assert.Single(_mockHandler.CapturedRequests);
-        Assert.EndsWith("/api/episodes", request.RequestUri?.AbsolutePath);
-        Assert.Contains("episodeid[]=32180", Uri.UnescapeDataString(request.RequestUri?.Query ?? string.Empty));
+        Assert.Equal(20, await Service.GetSeriesIdByEpisodeIdAsync(202, Token));
+        Assert.Equal("/api/episodes?episodeid[]=202", Assert.Single(Bazarr.Requests).RequestUri?.PathAndQuery);
     }
 
-    /// <summary>
-    /// When Bazarr doesn't know the episode, throw as before.
-    /// </summary>
     [Fact]
     public async Task GetSeriesIdByEpisodeIdAsync_WhenEpisodeNotFound_Throws()
     {
-        // Arrange
-        _mockHandler.QueueResponse(HttpStatusCode.OK, """{ "data": [] }""");
+        QueueJson("""{ "data": [] }""");
 
-        // Act & Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetSeriesIdByEpisodeIdAsync(999, TestContext.Current.CancellationToken));
-        Assert.Single(_mockHandler.CapturedRequests);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service.GetSeriesIdByEpisodeIdAsync(999, Token));
+        Assert.Single(Bazarr.Requests);
     }
-
-    #endregion
 }

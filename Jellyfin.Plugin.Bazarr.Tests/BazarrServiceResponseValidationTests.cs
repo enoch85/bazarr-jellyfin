@@ -1,276 +1,103 @@
-using System;
 using System.Net;
-using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
-using Jellyfin.Plugin.Bazarr.Services;
 using Jellyfin.Plugin.Bazarr.Tests.Helpers;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
-using Moq;
-using Xunit;
 
 namespace Jellyfin.Plugin.Bazarr.Tests;
 
 /// <summary>
-/// Tests for HTTP response validation in BazarrService.
-/// These tests verify proper error handling for authentication proxies, redirects, and HTML responses.
+/// The answers of a login page, a proxy or a wrong URL must end in a message that names the cause.
 /// </summary>
-public class BazarrServiceResponseValidationTests
+public class BazarrServiceResponseValidationTests : BazarrServiceTest
 {
-    private const string TestBazarrUrl = "http://bazarr.test";
-    private const string TestApiKey = "test-api-key";
+    private const string LoginPage =
+        "<!DOCTYPE html><html><head><title>Login</title></head><body><h1>Please log in</h1><form action='/login'></form></body></html>";
+
+    [Theory]
+    [InlineData("""[{ "code2": "en" }, { "code2": "fr" }]""", 2)]
+    [InlineData("""[{ "code2": "en", "enabled": true }, { "code2": "fr", "enabled": true }, { "code2": "de", "enabled": false }]""", 3)]
+    public async Task TestConnectionAsync_WithLanguages_ReturnsTheirCount(string json, int count)
+    {
+        QueueJson(json);
+
+        var result = await Service.TestConnectionAsync();
+
+        Assert.True(result.Success);
+        Assert.Contains("Connected successfully", result.Message);
+        Assert.Contains($"{count} languages available", result.Message);
+        Assert.Equal("/api/system/languages", Assert.Single(Bazarr.Requests).RequestUri?.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task GetMoviesAsync_WithMovies_ReturnsThem()
+    {
+        QueueJson("""{ "data": [{ "title": "Test Movie", "radarrId": 1 }] }""");
+
+        Assert.Equal("Test Movie", Assert.Single(await Service.GetMoviesAsync(Token)).Title);
+    }
 
     [Fact]
     public async Task TestConnectionAsync_WithHtmlResponse_ReturnsHelpfulError()
     {
-        // Arrange: Simulate authentication proxy returning HTML login page
-        var htmlContent = @"<!DOCTYPE html>
-<html>
-<head><title>Login Required</title></head>
-<body>
-<h1>Please log in</h1>
-<form action='/login' method='post'>
-<input type='text' name='username' />
-<input type='password' name='password' />
-<input type='submit' value='Login' />
-</form>
-</body>
-</html>";
+        Bazarr.QueueResponse(HttpStatusCode.OK, LoginPage, "text/html");
 
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.OK, htmlContent, "text/html");
+        var result = await Service.TestConnectionAsync();
 
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
         Assert.False(result.Success);
         Assert.Contains("HTML instead of JSON", result.Message);
-        Assert.Contains("intercepting", result.Message.ToLowerInvariant());
+        Assert.Contains("intercepting", result.Message);
     }
 
-    [Fact]
-    public async Task TestConnectionAsync_With302Redirect_ReturnsHelpfulError()
+    [Theory]
+    [InlineData("<html>Not Found</html>", "<html>Not Found</html>")]
+    [InlineData(LoginPage, "<!DOCTYPE html><html><head><title>Login</title></head><body><h1>Please log in</h1><form action='/log...")]
+    public async Task GetMoviesAsync_WithHtmlResponse_ThrowsWithHelpfulMessage(string html, string preview)
     {
-        // Arrange: Simulate authentication proxy redirecting to login page
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.Found, "Redirecting...", "text/html");
+        Bazarr.QueueResponse(HttpStatusCode.OK, html, "text/html");
 
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Contains("redirect", result.Message.ToLowerInvariant());
-        Assert.Contains("authentication", result.Message.ToLowerInvariant());
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_With301PermanentRedirect_ReturnsHelpfulError()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.MovedPermanently, "", "text/plain");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Contains("redirect", result.Message.ToLowerInvariant());
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_With307TemporaryRedirect_ReturnsHelpfulError()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.TemporaryRedirect, "", "text/plain");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Contains("redirect", result.Message.ToLowerInvariant());
-        Assert.Contains("intercepting", result.Message.ToLowerInvariant());
-    }
-
-    [Fact]
-    public async Task GetMoviesAsync_WithHtmlResponse_ThrowsWithHelpfulMessage()
-    {
-        // Arrange
-        var htmlContent = "<html><body>Error 404: Not Found</body></html>";
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/movies", HttpStatusCode.OK, htmlContent, "text/html");
-
-        var service = CreateService(handler);
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.GetMoviesAsync(TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => Service.GetMoviesAsync(Token));
 
         Assert.Contains("HTML instead of JSON", exception.Message);
         Assert.Contains("Incorrect Bazarr URL", exception.Message);
+        Assert.EndsWith("Response preview: " + preview, exception.Message);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.MovedPermanently, "")]
+    [InlineData(HttpStatusCode.Found, "Redirecting...")]
+    [InlineData(HttpStatusCode.TemporaryRedirect, "")]
+    public async Task TestConnectionAsync_WithRedirect_ReturnsHelpfulError(HttpStatusCode statusCode, string body)
+    {
+        Bazarr.QueueResponse(statusCode, body, "text/plain");
+
+        var result = await Service.TestConnectionAsync();
+
+        Assert.False(result.Success);
+        Assert.Contains("redirect", result.Message);
+        Assert.Contains("authentication", result.Message);
+        Assert.Contains("intercepting", result.Message);
     }
 
     [Fact]
     public async Task GetSeriesAsync_WithRedirect_ThrowsWithHelpfulMessage()
     {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/series", HttpStatusCode.Found, "", "text/html");
+        Bazarr.QueueResponse(HttpStatusCode.Found, "", "text/html");
 
-        var service = CreateService(handler);
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.GetSeriesAsync(TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => Service.GetSeriesAsync(Token));
 
         Assert.Contains("redirect", exception.Message);
-        Assert.Contains("intercepting", exception.Message.ToLowerInvariant());
+        Assert.Contains("intercepting", exception.Message);
     }
 
-    [Fact]
-    public async Task GetLanguagesAsync_WithHtmlResponseContainingJsonError_ThrowsWithPreview()
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task TestConnectionAsync_WithErrorStatus_ReturnsTheStatus(HttpStatusCode statusCode)
     {
-        // Arrange: Simulate response that starts with HTML but might confuse JSON parser
-        var htmlContent = @"<html><body>
-<script>
-  window.location.href = 'https://authentik.example.com/login';
-</script>
-</body></html>";
+        Bazarr.QueueResponse(statusCode, statusCode.ToString(), "text/plain");
 
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.OK, htmlContent, "text/html; charset=utf-8");
+        var result = await Service.TestConnectionAsync();
 
-        var service = CreateService(handler);
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.GetLanguagesAsync());
-
-        Assert.Contains("HTML instead of JSON", exception.Message);
-        Assert.Contains("Response preview:", exception.Message);
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_WithValidJsonResponse_ReturnsSuccess()
-    {
-        // Arrange
-        var jsonContent = @"[
-            {""code2"": ""en"", ""name"": ""English"", ""enabled"": true},
-            {""code2"": ""es"", ""name"": ""Spanish"", ""enabled"": true}
-        ]";
-
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.OK, jsonContent, "application/json");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.True(result.Success);
-        Assert.Contains("Connected successfully", result.Message);
-        Assert.Contains("2 languages available", result.Message);
-    }
-
-    [Fact]
-    public async Task GetMoviesAsync_WithValidJsonResponse_ReturnsMovies()
-    {
-        // Arrange
-        var jsonContent = @"{
-            ""data"": [
-                {""title"": ""Test Movie"", ""radarrId"": 1, ""imdbId"": ""tt0000001""}
-            ]
-        }";
-
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/movies", HttpStatusCode.OK, jsonContent, "application/json");
-
-        var service = CreateService(handler);
-
-        // Act
-        var movies = await service.GetMoviesAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Single(movies);
-        Assert.Equal("Test Movie", movies[0].Title);
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_With401Unauthorized_ReturnsUnauthorizedError()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.Unauthorized, "Unauthorized", "text/plain");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
         Assert.False(result.Success);
-        Assert.Contains("401", result.Message);
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_With403Forbidden_ReturnsForbiddenError()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.Forbidden, "Forbidden", "text/plain");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Contains("403", result.Message);
-    }
-
-    [Fact]
-    public async Task TestConnectionAsync_With404NotFound_ReturnsNotFoundError()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler();
-        handler.AddResponse("/api/system/languages", HttpStatusCode.NotFound, "Not Found", "text/plain");
-
-        var service = CreateService(handler);
-
-        // Act
-        var result = await service.TestConnectionAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Contains("404", result.Message);
-    }
-
-    private static BazarrService CreateService(MockHttpMessageHandler handler)
-    {
-        var httpClient = new HttpClient(handler)
-        {
-            BaseAddress = new Uri(TestBazarrUrl)
-        };
-
-        var cache = new MemoryCache(new MemoryCacheOptions());
-        var logger = new Mock<ILogger<BazarrService>>().Object;
-        var configProvider = new MockConfigProvider(TestBazarrUrl, TestApiKey);
-
-        return new BazarrService(httpClient, cache, logger, configProvider);
+        Assert.Contains(((int)statusCode).ToString(), result.Message);
     }
 }
