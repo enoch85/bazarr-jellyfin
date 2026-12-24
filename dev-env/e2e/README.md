@@ -43,7 +43,8 @@ Besides the subtitle dialog the tests cover downloads (Bazarr's request, the sav
 post-download refresh, the failure paths), the plugin's configuration page (load, save, Test
 Connection) and the movie/episode switches.
 
-To run against a real Bazarr instead, set `BAZARR_URL` before provisioning.
+To run against a real Bazarr instead, set `BAZARR_URL` to its `http://` address before provisioning.
+The test Jellyfin has no HTTPS access, so that it cannot rename the test shows from online metadata.
 
 ## Requirements
 
