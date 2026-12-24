@@ -416,6 +416,7 @@ create_config_files() {
   <LogLevel>info</LogLevel>
   <InstanceName>Sonarr</InstanceName>
   <UpdateMechanism>Docker</UpdateMechanism>
+  <AnalyticsEnabled>False</AnalyticsEnabled>
 </Config>
 EOF
     fi
@@ -437,6 +438,7 @@ EOF
   <LogLevel>info</LogLevel>
   <InstanceName>Radarr</InstanceName>
   <UpdateMechanism>Docker</UpdateMechanism>
+  <AnalyticsEnabled>False</AnalyticsEnabled>
 </Config>
 EOF
     fi
@@ -464,9 +466,9 @@ general:
   apikey: $BAZARR_API_KEY
   analytics_enabled: false
   movie_default_enabled: true
-  movie_default_profile: '1'
+  movie_default_profile: 1
   serie_default_enabled: true
-  serie_default_profile: '1'
+  serie_default_profile: 1
 sonarr:
   ip: sonarr-dev
   port: 8989

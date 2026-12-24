@@ -1,12 +1,5 @@
 # Development environment for testing Bazarr-Jellyfin plugin
-# Run: docker compose up -d
-# Access:
-#   - Jellyfin: http://localhost:8096 (user: root, no password)
-#   - Bazarr: http://localhost:6767 (API Key: devkey123456789)
-#   - Sonarr: http://localhost:8989 (API Key: sonarrdevkey1234)
-#   - Radarr: http://localhost:7878 (API Key: radarrdevkey1234)
-#
-# All services have authentication DISABLED for development.
+# Run ./setup-dev.sh, which also writes the services' configuration. The README lists the logins and API keys.
 
 services:
   jellyfin:
