@@ -68,27 +68,26 @@ Bazarr's history for the item records the download.
 
 ### Episode Subtitle Lookup Architecture
 
-The episode lookup process uses fallback logic due to an ID mismatch between Jellyfin and Bazarr:
+Bazarr stores TVDB and IMDB IDs for series only, while Jellyfin hands the plugin the **episode's** IDs.
+`EpisodeSubtitleHandler` therefore looks for the series, and then for the episode by its season and number.
+The first of these keys that leads to an episode wins:
 
-**The Problem:**
-- Jellyfin's `ISubtitleProvider.Search()` provides `ProviderIds` containing the **episode's** TVDB ID
-- Bazarr does NOT store episode-level TVDB IDs - only series-level TVDB IDs
-- Bazarr episodes only have: `sonarrEpisodeId`, `season`, `episode` (no external episode IDs)
-- We cannot directly look up an episode by its TVDB ID in Bazarr
+1. The series' TVDB ID
+2. The series' IMDB ID
+3. The episode's TVDB ID
+4. The episode's IMDB ID
+5. The series' original title
+6. The series' title as Jellyfin shows it, which may be localized
 
-**Current Solution (fallback chain):**
-1. Try TVDB ID as series lookup (rarely works - episode ID ≠ series ID)
-2. Try IMDB ID (usually works - IMDB uses series-level IDs for episodes)
-3. Try series title matching with season/episode numbers (last resort)
+Steps 3 and 4 only match when the episode carries a series ID. They stay because they are cheap: all
+steps share one cached series list. A title matches exactly, as a part of the other title, with its digits read as
+letters (`PLUR1BUS`), or through Bazarr's `alternativeTitles`.
 
-**Why we keep the TVDB lookup:**
-- It occasionally works when IDs happen to collide
-- No harm in trying (fast, cached)
-- Documents the limitation in code comments
+The plugin's own API (`BazarrController`) only uses step 1.
 
 **Bazarr API structure:**
-- `/api/series` returns `tvdbId`, `imdbId`, `sonarrSeriesId` (series-level only)
-- `/api/episodes?seriesid[]={sonarrSeriesId}` returns `sonarrEpisodeId`, `sonarrSeriesId`, `season`, `episode` (NO tvdbId)
+- `/api/series` returns `tvdbId`, `imdbId`, `title`, `alternativeTitles`, `sonarrSeriesId`
+- `/api/episodes?seriesid[]={sonarrSeriesId}` returns `sonarrEpisodeId`, `sonarrSeriesId`, `season`, `episode`, but no TVDB or IMDB ID
 - `/api/episodes?episodeid[]={sonarrEpisodeId}` returns that one episode, with its `sonarrSeriesId`
 - `/api/providers/episodes?episodeid={sonarrEpisodeId}` searches for subtitles
 

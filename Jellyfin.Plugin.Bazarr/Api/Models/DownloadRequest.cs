@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Jellyfin.Plugin.Bazarr.Api.Models;
 
 /// <summary>
-/// Represents a subtitle download request (legacy, for backwards compatibility).
+/// Represents a subtitle download request.
 /// </summary>
 public class DownloadRequest
 {

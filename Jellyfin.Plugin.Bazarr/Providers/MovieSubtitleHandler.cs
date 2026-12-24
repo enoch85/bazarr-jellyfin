@@ -34,7 +34,7 @@ public class MovieSubtitleHandler
     /// Searches for movie subtitles.
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID.</param>
-    /// <param name="providerIds">The provider IDs (TMDB, IMDB, etc.).</param>
+    /// <param name="providerIds">The provider IDs. Bazarr only knows the IMDB ID.</param>
     /// <param name="name">The movie name.</param>
     /// <param name="language">The full language string.</param>
     /// <param name="twoLetterISOLanguageName">The two-letter ISO language code.</param>
