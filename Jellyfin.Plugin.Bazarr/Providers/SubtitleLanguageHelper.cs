@@ -97,7 +97,7 @@ public static class SubtitleLanguageHelper
     /// </summary>
     /// <param name="subtitle">The subtitle option from Bazarr.</param>
     /// <returns>A formatted comment string for display.</returns>
-    public static string FormatSubtitleComment(Api.Models.SubtitleOption subtitle)
+    public static string FormatSubtitleComment(SubtitleOption subtitle)
     {
         var parts = new List<string> { subtitle.Provider };
 
@@ -123,64 +123,10 @@ public static class SubtitleLanguageHelper
         IReadOnlyList<SubtitleOption> subtitles,
         string requestedLanguage)
     {
-        // Bazarr returns language codes that can be:
-        // - 2-letter codes: "en", "es", "fr", "pt"
-        // - Regional variants: "pt-BR", "zh-CN", "zh-TW" (when subtitle provider includes country)
-        //
-        // Jellyfin may request:
-        // - 2-letter codes: "pt", "zh"
-        // - Regional variants: "pt-br", "zh-cn"
-        // - 3-letter codes: "por", "zho"
-        //
-        // We need to match:
-        // 1. Exact match (case-insensitive): "pt-br" == "pt-BR"
-        // 2. Base language match: request "pt-br" matches subtitle "pt"
-        // 3. Reverse base match: request "pt" matches subtitle "pt-BR"
-        // 4. 3-letter to 2-letter mapping: request "por" matches subtitle "pt"
+        // Regional variants match their base language and each other: "pt", "pt-BR" and "pt-PT"
+        string[] requested = [requestedLanguage, GetBaseLanguage(requestedLanguage)];
 
-        // Extract base language from regional variant (e.g., "pt-br" -> "pt", "zh-cn" -> "zh")
-        var baseRequestedLanguage = GetBaseLanguage(requestedLanguage);
-
-        return subtitles.Where(s =>
-        {
-            var subtitleLanguage = s.Language;
-            var baseSubtitleLanguage = GetBaseLanguage(subtitleLanguage);
-
-            // Case 1: Exact match (handles "pt-br" == "pt-BR")
-            if (subtitleLanguage.Equals(requestedLanguage, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Case 2: Base language of request matches subtitle (handles "pt-br" request matching "pt" subtitle)
-            if (subtitleLanguage.Equals(baseRequestedLanguage, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Case 3: Request matches base of subtitle (handles "pt" request matching "pt-BR" subtitle)
-            if (baseSubtitleLanguage.Equals(requestedLanguage, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Case 4: Both base languages match (handles "pt-br" request matching "pt-BR" subtitle via "pt" == "pt")
-            if (baseSubtitleLanguage.Equals(baseRequestedLanguage, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Case 5: 3-letter to 2-letter code mapping (handles "por" request matching "pt" subtitle)
-            if (MatchesLanguageCode(subtitleLanguage, requestedLanguage) ||
-                MatchesLanguageCode(subtitleLanguage, baseRequestedLanguage) ||
-                MatchesLanguageCode(baseSubtitleLanguage, requestedLanguage) ||
-                MatchesLanguageCode(baseSubtitleLanguage, baseRequestedLanguage))
-            {
-                return true;
-            }
-
-            return false;
-        });
+        return subtitles.Where(s => requested.Any(r => IsSameLanguage(s.Language, r) || IsSameLanguage(GetBaseLanguage(s.Language), r)));
     }
 
     /// <summary>
@@ -211,29 +157,9 @@ public static class SubtitleLanguageHelper
         return language;
     }
 
-    private static bool MatchesLanguageCode(string subtitleLang, string requestedLang)
-    {
-        // Check if the subtitle language maps to the requested language
-        if (LanguageMappings.TryGetValue(subtitleLang, out var equivalents))
-        {
-            if (equivalents.Any(e => e.Equals(requestedLang, StringComparison.OrdinalIgnoreCase)))
-            {
-                return true;
-            }
-        }
+    private static bool IsSameLanguage(string first, string second)
+        => first.Equals(second, StringComparison.OrdinalIgnoreCase) || IsNameOf(second, first) || IsNameOf(first, second);
 
-        // Check reverse: if requested is 2-letter and subtitle matches any equivalent
-        foreach (var kvp in LanguageMappings)
-        {
-            if (kvp.Key.Equals(requestedLang, StringComparison.OrdinalIgnoreCase))
-            {
-                if (kvp.Value.Any(e => e.Equals(subtitleLang, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    private static bool IsNameOf(string name, string twoLetterCode)
+        => LanguageMappings.TryGetValue(twoLetterCode, out var names) && names.Contains(name, StringComparer.OrdinalIgnoreCase);
 }

@@ -1,9 +1,10 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Bazarr.Services;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Subtitles;
 using MediaBrowser.Model.Providers;
 using Microsoft.Extensions.Logging;
 
@@ -33,217 +34,74 @@ public class EpisodeSubtitleHandler
     /// <summary>
     /// Searches for episode subtitles.
     /// </summary>
-    /// <param name="itemId">The Jellyfin item ID.</param>
-    /// <param name="providerIds">The provider IDs (TVDB, IMDB, etc.) - typically episode-level.</param>
-    /// <param name="seriesName">The series name (may be localized).</param>
-    /// <param name="seasonNumber">The season number.</param>
-    /// <param name="episodeNumber">The episode number.</param>
-    /// <param name="language">The full language string.</param>
-    /// <param name="twoLetterISOLanguageName">The two-letter ISO language code.</param>
+    /// <param name="request">Jellyfin's search request.</param>
+    /// <param name="item">The episode in the library, if found.</param>
     /// <param name="timeoutSeconds">The search timeout in seconds.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="seriesProviderIds">Optional series-level provider IDs (TVDB, IMDB at series level).</param>
-    /// <param name="originalSeriesName">Optional original (non-localized) series name.</param>
     /// <returns>A list of remote subtitle info.</returns>
-    public async Task<IEnumerable<RemoteSubtitleInfo>> SearchAsync(
-        Guid itemId,
-        Dictionary<string, string> providerIds,
-        string? seriesName,
-        int? seasonNumber,
-        int? episodeNumber,
-        string? language,
-        string? twoLetterISOLanguageName,
-        int timeoutSeconds,
-        CancellationToken cancellationToken,
-        Dictionary<string, string>? seriesProviderIds = null,
-        string? originalSeriesName = null)
+    public async Task<IEnumerable<RemoteSubtitleInfo>> SearchAsync(SubtitleSearchRequest request, BaseItem? item, int timeoutSeconds, CancellationToken cancellationToken)
     {
-        // Try to find the episode in Bazarr
-        int? sonarrEpisodeId = null;
-
-        // Log available provider IDs for debugging
-        _logger.LogDebug(
-            "Episode search request - Series: {Series} (Original: {OriginalSeries}), S{Season}E{Episode}, EpisodeProviderIds: {ProviderIds}, SeriesProviderIds: {SeriesProviderIds}",
-            seriesName,
-            originalSeriesName ?? "(not available)",
-            seasonNumber,
-            episodeNumber,
-            string.Join(", ", providerIds.Select(kv => $"{kv.Key}={kv.Value}")),
-            seriesProviderIds != null ? string.Join(", ", seriesProviderIds.Select(kv => $"{kv.Key}={kv.Value}")) : "(not available)");
-
-        // PRIORITY 1: Try series-level TVDB ID (most reliable when available)
-        if (sonarrEpisodeId == null &&
-            seriesProviderIds?.TryGetValue("Tvdb", out var seriesTvdbIdStr) == true &&
-            int.TryParse(seriesTvdbIdStr, out var seriesTvdbId) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogDebug(
-                "Trying series-level TVDB ID {TvdbId}, S{Season}E{Episode}",
-                seriesTvdbId,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdAsync(
-                seriesTvdbId,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // PRIORITY 2: Try series-level IMDB ID
-        if (sonarrEpisodeId == null &&
-            seriesProviderIds?.TryGetValue("Imdb", out var seriesImdbId) == true &&
-            !string.IsNullOrEmpty(seriesImdbId) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogDebug(
-                "Trying series-level IMDB ID {ImdbId}, S{Season}E{Episode}",
-                seriesImdbId,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdByImdbAsync(
-                seriesImdbId,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // PRIORITY 3: Try episode-level TVDB ID (rarely works - episode ID ≠ series ID)
-        if (sonarrEpisodeId == null &&
-            providerIds.TryGetValue("Tvdb", out var tvdbIdStr) &&
-            int.TryParse(tvdbIdStr, out var tvdbId) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogDebug(
-                "Trying episode-level TVDB ID {TvdbId} (note: this is the episode's TVDB ID), S{Season}E{Episode}",
-                tvdbId,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdAsync(
-                tvdbId,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // PRIORITY 4: Try episode-level IMDB ID
-        if (sonarrEpisodeId == null &&
-            providerIds.TryGetValue("Imdb", out var imdbId) &&
-            !string.IsNullOrEmpty(imdbId) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogDebug(
-                "Trying episode-level IMDB ID {ImdbId}, S{Season}E{Episode}",
-                imdbId,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdByImdbAsync(
-                imdbId,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // PRIORITY 5: Try original series name first (non-localized)
-        if (sonarrEpisodeId == null &&
-            !string.IsNullOrEmpty(originalSeriesName) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogInformation(
-                "ID lookups failed, trying original title match for '{Series}' S{Season}E{Episode}",
-                originalSeriesName,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdByTitleAsync(
-                originalSeriesName,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // PRIORITY 6: Fallback to localized series name (may match via alternativeTitles)
-        if (sonarrEpisodeId == null &&
-            !string.IsNullOrEmpty(seriesName) &&
-            seasonNumber.HasValue &&
-            episodeNumber.HasValue)
-        {
-            _logger.LogInformation(
-                "Trying localized title match for '{Series}' S{Season}E{Episode}",
-                seriesName,
-                seasonNumber.Value,
-                episodeNumber.Value);
-
-            sonarrEpisodeId = await _bazarrService.FindSonarrEpisodeIdByTitleAsync(
-                seriesName,
-                seasonNumber.Value,
-                episodeNumber.Value,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        if (sonarrEpisodeId == null)
+        var id = await FindSonarrEpisodeIdAsync(
+            request.ProviderIds,
+            request.SeriesName,
+            request.ParentIndexNumber,
+            request.IndexNumber,
+            (item as Episode)?.Series,
+            cancellationToken).ConfigureAwait(false);
+        if (id is not { } sonarrEpisodeId)
         {
             _logger.LogWarning(
                 "Episode not found in Bazarr: {Series} S{Season}E{Episode}",
-                seriesName,
-                seasonNumber,
-                episodeNumber);
-            return Enumerable.Empty<RemoteSubtitleInfo>();
+                request.SeriesName,
+                request.ParentIndexNumber,
+                request.IndexNumber);
+            return [];
         }
 
-        var languageCode = SubtitleLanguageHelper.GetLanguageCode(language, twoLetterISOLanguageName);
+        var language = SubtitleLanguageHelper.GetLanguageCode(request.Language, request.TwoLetterISOLanguageName);
+        var result = await _bazarrService.SearchEpisodeSubtitlesAsync(sonarrEpisodeId, language, timeoutSeconds, cancellationToken).ConfigureAwait(false);
 
-        var searchResult = await _bazarrService.SearchEpisodeSubtitlesAsync(sonarrEpisodeId.Value, languageCode, timeoutSeconds, cancellationToken).ConfigureAwait(false);
+        return SubtitleRows.Create(_logger, "episode", sonarrEpisodeId, item, result, language);
+    }
 
-        // If search is still in progress, return a placeholder to inform the user
-        if (searchResult.SearchInProgress)
+    /// <summary>
+    /// Finds the episode in Bazarr, with the most reliable key first.
+    /// </summary>
+    private async Task<int?> FindSonarrEpisodeIdAsync(
+        Dictionary<string, string> episodeIds,
+        string? seriesName,
+        int? seasonNumber,
+        int? episodeNumber,
+        Series? series,
+        CancellationToken cancellationToken)
+    {
+        if (seasonNumber is not { } season || episodeNumber is not { } episode)
         {
-            _logger.LogInformation("Episode search in progress - returning placeholder to user");
-            return SubtitlePlaceholder.SearchInProgress();
+            return null;
         }
 
-        var subtitles = searchResult.Subtitles;
+        return await ByTvdbAsync(series?.ProviderIds).ConfigureAwait(false)
+            ?? await ByImdbAsync(series?.ProviderIds).ConfigureAwait(false)
+            // Bazarr only stores series IDs, so the episode's own IDs rarely match
+            ?? await ByTvdbAsync(episodeIds).ConfigureAwait(false)
+            ?? await ByImdbAsync(episodeIds).ConfigureAwait(false)
+            // The original title is not localized. The localized one may match one of Bazarr's alternative titles
+            ?? await ByTitleAsync(series?.OriginalTitle).ConfigureAwait(false)
+            ?? await ByTitleAsync(seriesName).ConfigureAwait(false);
 
-        // Log subtitle languages for debugging
-        if (subtitles.Count > 0)
-        {
-            var languageCodes = string.Join(", ", subtitles.Select(s => $"'{s.Language}'").Distinct());
-            _logger.LogInformation(
-                "Bazarr returned subtitles with language codes: {Languages}. Filtering for requested language: '{RequestedLanguage}'",
-                languageCodes,
-                languageCode);
-        }
+        async Task<int?> ByTvdbAsync(Dictionary<string, string>? ids)
+            => ids?.TryGetValue("Tvdb", out var id) == true && int.TryParse(id, out var tvdbId)
+                ? await _bazarrService.FindSonarrEpisodeIdAsync(tvdbId, season, episode, cancellationToken).ConfigureAwait(false)
+                : null;
 
-        // Filter subtitles by requested language
-        var filteredSubtitles = SubtitleLanguageHelper.FilterByLanguage(subtitles, languageCode).ToList();
+        async Task<int?> ByImdbAsync(Dictionary<string, string>? ids)
+            => ids?.TryGetValue("Imdb", out var imdbId) == true && !string.IsNullOrEmpty(imdbId)
+                ? await _bazarrService.FindSonarrEpisodeIdByImdbAsync(imdbId, season, episode, cancellationToken).ConfigureAwait(false)
+                : null;
 
-        _logger.LogInformation(
-            "Episode subtitle search: {Total} total subtitles, {Filtered} after filtering for language '{Language}'{CacheInfo}",
-            subtitles.Count,
-            filteredSubtitles.Count,
-            languageCode,
-            searchResult.FromCache ? " (from cache)" : string.Empty);
-
-        return filteredSubtitles.Select(s => new RemoteSubtitleInfo
-        {
-            // Encode the subtitle info in the ID
-            Id = $"episode|{sonarrEpisodeId}|{s.Provider}|{s.HearingImpaired ?? "False"}|{s.Forced ?? "False"}|{Uri.EscapeDataString(s.Subtitle)}|{itemId:N}",
-            Name = s.Release,
-            ProviderName = "Bazarr",
-            Format = SubtitleLanguageHelper.GetSubtitleFormat(s.OriginalFormat),
-            ThreeLetterISOLanguageName = s.Language,
-            Comment = SubtitleLanguageHelper.FormatSubtitleComment(s),
-            IsHashMatch = s.Matches?.Contains("hash") ?? false,
-            HearingImpaired = s.HearingImpaired == "True",
-            Forced = s.Forced == "True"
-        });
+        async Task<int?> ByTitleAsync(string? title)
+            => string.IsNullOrEmpty(title)
+                ? null
+                : await _bazarrService.FindSonarrEpisodeIdByTitleAsync(title, season, episode, cancellationToken).ConfigureAwait(false);
     }
 }
