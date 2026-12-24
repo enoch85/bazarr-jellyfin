@@ -30,16 +30,4 @@ public class BazarrEpisode
     /// </summary>
     [JsonPropertyName("episode")]
     public int Episode { get; set; }
-
-    /// <summary>
-    /// Gets or sets the episode title.
-    /// </summary>
-    [JsonPropertyName("title")]
-    public string Title { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets the file path.
-    /// </summary>
-    [JsonPropertyName("path")]
-    public string? Path { get; set; }
 }
