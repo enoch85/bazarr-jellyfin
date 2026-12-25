@@ -1,8 +1,10 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Bazarr.Api.Models;
+using Jellyfin.Plugin.Bazarr.Providers;
 using Jellyfin.Plugin.Bazarr.Services;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -24,6 +26,7 @@ namespace Jellyfin.Plugin.Bazarr.Api;
 public class BazarrController : ControllerBase
 {
     private readonly IBazarrService _bazarrService;
+    private readonly EpisodeSubtitleHandler _episodeHandler;
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<BazarrController> _logger;
 
@@ -31,14 +34,17 @@ public class BazarrController : ControllerBase
     /// Initializes a new instance of the <see cref="BazarrController"/> class.
     /// </summary>
     /// <param name="bazarrService">Instance of <see cref="IBazarrService"/>.</param>
+    /// <param name="episodeHandler">Instance of <see cref="EpisodeSubtitleHandler"/>.</param>
     /// <param name="libraryManager">Instance of <see cref="ILibraryManager"/>.</param>
     /// <param name="logger">Instance of <see cref="ILogger{BazarrController}"/>.</param>
     public BazarrController(
         IBazarrService bazarrService,
+        EpisodeSubtitleHandler episodeHandler,
         ILibraryManager libraryManager,
         ILogger<BazarrController> logger)
     {
         _bazarrService = bazarrService;
+        _episodeHandler = episodeHandler;
         _libraryManager = libraryManager;
         _logger = logger;
     }
@@ -206,23 +212,11 @@ public class BazarrController : ControllerBase
         return null;
     }
 
-    private async Task<int?> ResolveSonarrEpisodeIdAsync(Episode episode)
-    {
-        var series = episode.Series;
-        if (series == null)
-        {
-            return null;
-        }
-
-        // Use ProviderIds dictionary directly
-        if (!series.ProviderIds.TryGetValue("Tvdb", out var tvdbIdStr) || !int.TryParse(tvdbIdStr, out var tvdbId))
-        {
-            return null;
-        }
-
-        return await _bazarrService.FindSonarrEpisodeIdAsync(
-            tvdbId,
-            episode.ParentIndexNumber ?? 0,
-            episode.IndexNumber ?? 0).ConfigureAwait(false);
-    }
+    private Task<int?> ResolveSonarrEpisodeIdAsync(Episode episode) => _episodeHandler.FindSonarrEpisodeIdAsync(
+        episode.ProviderIds,
+        episode.SeriesName,
+        episode.ParentIndexNumber,
+        episode.IndexNumber,
+        episode.Series,
+        CancellationToken.None);
 }
