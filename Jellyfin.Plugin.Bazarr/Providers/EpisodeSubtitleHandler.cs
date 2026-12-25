@@ -67,7 +67,14 @@ public class EpisodeSubtitleHandler
     /// <summary>
     /// Finds the episode in Bazarr, with the most reliable key first.
     /// </summary>
-    private async Task<int?> FindSonarrEpisodeIdAsync(
+    /// <param name="episodeIds">The provider IDs of the episode.</param>
+    /// <param name="seriesName">The name of the series, which may be localized.</param>
+    /// <param name="seasonNumber">The season number.</param>
+    /// <param name="episodeNumber">The episode number.</param>
+    /// <param name="series">The series in the library, if found.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The Sonarr ID of the episode if found, null otherwise.</returns>
+    public async Task<int?> FindSonarrEpisodeIdAsync(
         Dictionary<string, string> episodeIds,
         string? seriesName,
         int? seasonNumber,

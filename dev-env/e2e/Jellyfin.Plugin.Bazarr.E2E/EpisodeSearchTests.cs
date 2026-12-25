@@ -24,11 +24,15 @@ public class EpisodeSearchTests : JellyfinUiTest
     [InlineData("Juliet Show", "Zulu.Title.S01E01.WEB")]
     public async Task Episode_IsFoundThroughItsStepOfTheLookupChain(string showFolder, string release)
     {
-        var page = await SearchSubtitlesAsync(await FindEpisodeAsync(showFolder));
+        var itemId = await FindEpisodeAsync(showFolder);
+        var page = await SearchSubtitlesAsync(itemId);
 
         var results = page.Locator(".subtitleResults");
         await Assertions.Expect(results).ToContainTextAsync(release);
         await Assertions.Expect(results).Not.ToContainTextAsync("Search failed");
+
+        // The plugin's own API uses the same lookup.
+        Assert.Contains(release, await Api.GetStringAsync($"Bazarr/Search/{itemId}", TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
     [Fact]
