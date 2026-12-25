@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Bazarr.Api.Models;
+using Jellyfin.Plugin.Bazarr.Providers;
 using Jellyfin.Plugin.Bazarr.Services;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -47,7 +48,7 @@ public class BazarrController : ControllerBase
     /// Search for subtitles for a Jellyfin item.
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID.</param>
-    /// <param name="language">The language code (default: en).</param>
+    /// <param name="language">The language code of the subtitles to return (default: en).</param>
     /// <response code="200">Subtitles found.</response>
     /// <response code="404">Item not found or not in Bazarr.</response>
     /// <returns>A <see cref="SubtitleSearchResult"/> for both movies and episodes.</returns>
@@ -74,7 +75,7 @@ public class BazarrController : ControllerBase
             }
 
             _logger.LogInformation("Searching subtitles for movie {Title} (radarrId: {RadarrId})", movie.Name, radarrId);
-            return Ok(await _bazarrService.SearchMovieSubtitlesAsync(radarrId.Value, language).ConfigureAwait(false));
+            return InLanguage(await _bazarrService.SearchMovieSubtitlesAsync(radarrId.Value, language).ConfigureAwait(false));
         }
 
         // Handle Episode
@@ -93,10 +94,17 @@ public class BazarrController : ControllerBase
                 episode.IndexNumber,
                 sonarrEpisodeId);
 
-            return Ok(await _bazarrService.SearchEpisodeSubtitlesAsync(sonarrEpisodeId.Value, language).ConfigureAwait(false));
+            return InLanguage(await _bazarrService.SearchEpisodeSubtitlesAsync(sonarrEpisodeId.Value, language).ConfigureAwait(false));
         }
 
         return BadRequest("Item must be a movie or episode");
+
+        // Bazarr answers with every language it found
+        OkObjectResult InLanguage(SubtitleSearchResult result)
+        {
+            result.Subtitles = [.. SubtitleLanguageHelper.FilterByLanguage(result.Subtitles, language)];
+            return Ok(result);
+        }
     }
 
     /// <summary>
