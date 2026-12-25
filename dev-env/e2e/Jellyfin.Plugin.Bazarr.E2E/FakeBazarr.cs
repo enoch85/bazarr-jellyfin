@@ -118,20 +118,19 @@ public sealed class FakeBazarr : IDisposable
         };
     }
 
-    // A good subtitle and one Bazarr refuses to fetch, so both download outcomes can be driven, and one in another language.
+    // A good subtitle and one Bazarr refuses to fetch, so both download outcomes can be driven.
     private static string Options(string release) => Json(new
     {
         data = new[]
         {
-            Option("pickled-download", release + ".OK", matches: "hash"),
-            Option("pickled-unavailable", release + ".REFUSED"),
-            Option("pickled-swedish", release + ".SWEDISH", "sv")
+            Option("pickled-download", release + ".OK", "hash"),
+            Option("pickled-unavailable", release + ".REFUSED")
         }
     });
 
-    private static object Option(string subtitle, string release, string language = "en", params string[] matches) => new
+    private static object Option(string subtitle, string release, params string[] matches) => new
     {
-        provider = "opensubtitlescom", subtitle, language, score = 90,
+        provider = "opensubtitlescom", subtitle, language = "en", score = 90,
         release_info = new[] { release }, matches, original_format = "False",
         hearing_impaired = "False", forced = "False", uploader = "someone"
     };

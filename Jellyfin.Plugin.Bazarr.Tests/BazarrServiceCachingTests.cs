@@ -86,16 +86,16 @@ public class BazarrServiceCachingTests : BazarrServiceTest
     public async Task SearchMovieSubtitlesAsync_SearchThatOutranTheTimeout_HandsItsResultsToTheNextSearchOnce()
     {
         Bazarr.ResponseDelay = TimeSpan.FromSeconds(2);
-        QueueJson("""{ "data": [{ "provider": "p", "subtitle": "s", "language": "en" }] }""");
+        QueueJson("""{ "data": [{ "language": "en" }, { "language": "sv" }] }""");
         QueueJson("""{ "data": [] }""");
 
         var first = await Service.SearchMovieSubtitlesAsync(1, "en", 1, Token);
         await Task.Delay(TimeSpan.FromSeconds(2), Token);
-        var second = await Service.SearchMovieSubtitlesAsync(1, "en", 1, Token);
+        var second = await Service.SearchMovieSubtitlesAsync(1, "sv", 1, Token);
         var third = await Service.SearchMovieSubtitlesAsync(1, "en", 0, Token);
 
         Assert.True(first.SearchInProgress);
-        Assert.Single(second.Subtitles);
+        Assert.Equal("sv", Assert.Single(second.Subtitles).Language);
         Assert.Empty(third.Subtitles);
         Assert.Equal(2, Bazarr.Requests.Count);
     }

@@ -60,19 +60,4 @@ public class SubtitleSearchTests : JellyfinUiTest
 
         await page.ScreenshotAsync(new() { Path = "issue-15-hi-forced.png" });
     }
-
-    /// <summary>Bazarr answers with every language it found. The plugin's own API filters them as the dialog does.</summary>
-    [Theory]
-    [InlineData("", "en")]
-    [InlineData("?language=sv", "sv")]
-    public async Task PluginApi_ReturnsOnlyTheRequestedLanguage(string query, string language)
-    {
-        foreach (var itemId in new[] { Env("JF_ITEM_DOWNLOAD"), await FindEpisodeAsync("Alpha Show [tvdbid-1001]") })
-        {
-            using var result = await GetJsonAsync($"Bazarr/Search/{itemId}{query}");
-
-            var languages = result.RootElement.GetProperty("Subtitles").EnumerateArray().Select(s => s.GetProperty("language").GetString());
-            Assert.Equal([language], languages.Distinct());
-        }
-    }
 }

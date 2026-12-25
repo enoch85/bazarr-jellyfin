@@ -7,6 +7,7 @@ using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Bazarr.Api.Models;
+using Jellyfin.Plugin.Bazarr.Providers;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
@@ -226,7 +227,7 @@ public class BazarrService : IBazarrService
         {
             _cache.Remove(cacheKey);
             _logger.LogInformation("Returning background search results for {Item} ({Count} subtitles)", item, cached.Count);
-            return new SubtitleSearchResult { Subtitles = cached, FromCache = true };
+            return InLanguage(cached, fromCache: true);
         }
 
         // Lazy guarantees the Bazarr search starts exactly once even when callers race here.
@@ -252,7 +253,23 @@ public class BazarrService : IBazarrService
 
         // Answered in time, so nothing is kept: the next search asks Bazarr again
         _cache.Remove(cacheKey);
-        return new SubtitleSearchResult { Subtitles = subtitles };
+        return InLanguage(subtitles, fromCache: false);
+
+        // Bazarr answers with every language it found, and searches in other languages share that answer
+        SubtitleSearchResult InLanguage(IReadOnlyList<SubtitleOption> found, bool fromCache)
+        {
+            var matching = SubtitleLanguageHelper.FilterByLanguage(found, language).ToList();
+            _logger.LogInformation(
+                "Subtitle search for {Item}: {Total} total subtitles [{Languages}], {Filtered} after filtering for language '{Language}'{CacheInfo}",
+                item,
+                found.Count,
+                string.Join(", ", found.Select(s => s.Language).Distinct()),
+                matching.Count,
+                language,
+                fromCache ? " (from cache)" : string.Empty);
+
+            return new SubtitleSearchResult { Subtitles = matching, FromCache = fromCache };
+        }
     }
 
     /// <summary>
