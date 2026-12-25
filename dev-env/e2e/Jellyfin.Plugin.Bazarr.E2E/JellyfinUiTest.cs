@@ -12,7 +12,7 @@ public abstract class JellyfinUiTest : IAsyncLifetime
 {
     protected static readonly string JellyfinUrl = Env("JF_URL");
 
-    protected static readonly HttpClient Api = CreateApiClient();
+    protected static readonly HttpClient Api = CreateApiClient($"Token=\"{Env("JF_TOKEN")}\"");
 
     private IPlaywright _playwright = null!;
     private IBrowser _browser = null!;
@@ -37,11 +37,10 @@ public abstract class JellyfinUiTest : IAsyncLifetime
         Environment.GetEnvironmentVariable(name)
         ?? throw new InvalidOperationException($"{name} is not set - run dev-env/e2e/run-e2e.sh");
 
-    private static HttpClient CreateApiClient()
+    protected static HttpClient CreateApiClient(string authorization)
     {
         var client = new HttpClient { BaseAddress = new Uri(JellyfinUrl + "/"), Timeout = TimeSpan.FromSeconds(60) };
-        client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("MediaBrowser", $"Token=\"{Env("JF_TOKEN")}\"");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("MediaBrowser", authorization);
         return client;
     }
 
