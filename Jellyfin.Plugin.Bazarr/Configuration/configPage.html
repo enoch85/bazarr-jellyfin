@@ -66,12 +66,13 @@
                 pluginUniqueId: '72449d0e-7ba4-4ae7-a996-c00e6b06c8f8',
                 
                 save: async function() {
+                    // Read before the wait, so that the number the form checked is the one saved
+                    const timeout = document.querySelector('#SearchTimeoutSeconds').value;
                     const config = await ApiClient.getPluginConfiguration(BazarrConfig.pluginUniqueId);
                     config.BazarrUrl = document.querySelector('#BazarrUrl').value;
                     config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
                     config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
                     config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                    const timeout = document.querySelector('#SearchTimeoutSeconds').value;
                     config.SearchTimeoutSeconds = timeout === '' ? 25 : Number(timeout);
                     return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
                 },
