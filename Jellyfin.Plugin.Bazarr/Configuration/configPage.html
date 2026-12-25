@@ -46,7 +46,7 @@
                     </div>
                     
                     <div>
-                        <button is="emby-button" type="button" class="raised button-submit block emby-button" onclick="BazarrConfig.testConnection()">
+                        <button is="emby-button" type="button" class="raised button-submit block emby-button" onclick="this.form.reportValidity() && BazarrConfig.testConnection()">
                             <span>Test Connection</span>
                         </button>
                     </div>
@@ -71,8 +71,8 @@
                     config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
                     config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
                     config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                    const timeout = document.querySelector('#SearchTimeoutSeconds');
-                    config.SearchTimeoutSeconds = timeout.valueAsNumber === 0 ? 0 : parseInt(timeout.value) || 25;
+                    const timeout = document.querySelector('#SearchTimeoutSeconds').value;
+                    config.SearchTimeoutSeconds = timeout === '' ? 25 : Number(timeout);
                     return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
                 },
 
