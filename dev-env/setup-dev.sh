@@ -589,10 +589,8 @@ case "${1:-}" in
         echo
         if [[ $REPLY =~ ^[Yy]$ ]]; then
             docker compose down -v
-            rm -rf ./config/bazarr/db ./config/bazarr/cache ./config/bazarr/log
-            rm -rf ./config/sonarr/logs ./config/sonarr/Backups
-            rm -rf ./config/radarr/logs ./config/radarr/Backups
-            rm -rf ./config/jellyfin/data ./config/jellyfin/log ./config/jellyfin/metadata
+            # Some of it belongs to the containers' root user
+            rm -rf ./config 2>/dev/null || sudo rm -rf ./config
             main
         fi
         ;;

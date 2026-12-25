@@ -85,15 +85,6 @@ curl -H "X-API-KEY: devkey123456789012345" http://localhost:6767/api/series
 curl -H "X-API-KEY: devkey123456789012345" "http://localhost:6767/api/episodes?seriesid[]=1"
 ```
 
-## Reset Environment
-
-Everything in `config/` is generated, so this starts over with empty databases:
-```bash
-docker compose down -v
-sudo rm -rf config   # some of it belongs to the containers' root user
-./setup-dev.sh
-```
-
 ## Troubleshooting
 
 ### Bazarr not connecting to Sonarr/Radarr
