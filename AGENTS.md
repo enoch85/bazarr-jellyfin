@@ -83,7 +83,7 @@ Steps 3 and 4 only match when the episode carries a series ID. They stay because
 steps share one cached series list. A title matches exactly, as a part of the other title, with its digits read as
 letters (`PLUR1BUS`), or through Bazarr's `alternativeTitles`.
 
-The plugin's own API (`BazarrController`) only uses step 1.
+The plugin's own API (`BazarrController`) uses the same lookup.
 
 **Bazarr API structure:**
 - `/api/series` returns `tvdbId`, `imdbId`, `title`, `alternativeTitles`, `sonarrSeriesId`
