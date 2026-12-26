@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/enoch85/bazarr-jellyfin/main/Jellyfin.Plugin.Bazarr/logo.png",
     "versions": [
       {
+        "version": "2.0.7.0",
+        "changelog": "See release notes on GitHub",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/enoch85/bazarr-jellyfin/releases/download/v2.0.7/Jellyfin.Plugin.Bazarr.zip",
+        "checksum": "e15d1c207eb53f9f799a9ce0aeb89df6",
+        "timestamp": "2026-12-26T12:25:01Z"
+      },
+      {
         "version": "2.0.6.0",
         "changelog": "See release notes on GitHub",
         "targetAbi": "12.0.0.0",
