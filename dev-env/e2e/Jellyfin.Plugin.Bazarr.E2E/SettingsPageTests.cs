@@ -70,6 +70,20 @@ public class SettingsPageTests : JellyfinUiTest
     }
 
     [Fact]
+    public async Task Save_KeepsEveryTimeout_AndTakesAnEmptyFieldAs25()
+    {
+        var page = await OpenSettingsAsync();
+
+        foreach (var (text, seconds) in new[] { ("0", 0), ("1e2", 100), (string.Empty, 25) })
+        {
+            await page.FillAsync("#SearchTimeoutSeconds", text);
+            await page.Locator("#BazarrConfigForm button[type=submit]").ClickAsync();
+
+            await WaitForConfigurationAsync(c => c.GetProperty("SearchTimeoutSeconds").GetInt32() == seconds);
+        }
+    }
+
+    [Fact]
     public async Task TestConnection_ReportsASuccessfulConnection()
     {
         var page = await OpenSettingsAsync();
@@ -79,6 +93,18 @@ public class SettingsPageTests : JellyfinUiTest
         await Assertions.Expect(page.Locator("#TestConnectionResult"))
             .ToContainTextAsync("Connected successfully. 2 languages available.");
         Assert.Contains(Bazarr.Requests, r => r.PathAndQuery == "/api/system/languages" && r.ApiKey == FakeBazarr.ApiKey);
+    }
+
+    /// <summary>Testing the connection saves the settings, so it may not accept what Save refuses.</summary>
+    [Fact]
+    public async Task TestConnection_RefusesAnInvalidTimeout()
+    {
+        var page = await OpenSettingsAsync();
+
+        await page.FillAsync("#SearchTimeoutSeconds", "-5");
+        await page.Locator("button:has-text('Test Connection')").ClickAsync();
+
+        await Assertions.Expect(page.Locator("#TestConnectionResult")).ToBeEmptyAsync();
     }
 
     [Fact]

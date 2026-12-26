@@ -46,7 +46,7 @@
                     </div>
                     
                     <div>
-                        <button is="emby-button" type="button" class="raised button-submit block emby-button" onclick="BazarrConfig.testConnection()">
+                        <button is="emby-button" type="button" class="raised button-submit block emby-button" onclick="this.form.reportValidity() && BazarrConfig.testConnection()">
                             <span>Test Connection</span>
                         </button>
                     </div>
@@ -65,14 +65,15 @@
             var BazarrConfig = {
                 pluginUniqueId: '72449d0e-7ba4-4ae7-a996-c00e6b06c8f8',
                 
-                save: async function() {
-                    const config = await ApiClient.getPluginConfiguration(BazarrConfig.pluginUniqueId);
-                    config.BazarrUrl = document.querySelector('#BazarrUrl').value;
-                    config.BazarrApiKey = document.querySelector('#BazarrApiKey').value;
-                    config.EnableForMovies = document.querySelector('#EnableForMovies').checked;
-                    config.EnableForEpisodes = document.querySelector('#EnableForEpisodes').checked;
-                    config.SearchTimeoutSeconds = parseInt(document.querySelector('#SearchTimeoutSeconds').value) || 25;
-                    return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, config);
+                save: function() {
+                    const timeout = document.querySelector('#SearchTimeoutSeconds').value;
+                    return ApiClient.updatePluginConfiguration(BazarrConfig.pluginUniqueId, {
+                        BazarrUrl: document.querySelector('#BazarrUrl').value,
+                        BazarrApiKey: document.querySelector('#BazarrApiKey').value,
+                        EnableForMovies: document.querySelector('#EnableForMovies').checked,
+                        EnableForEpisodes: document.querySelector('#EnableForEpisodes').checked,
+                        SearchTimeoutSeconds: timeout === '' ? 25 : Number(timeout)
+                    });
                 },
 
                 testConnection: async function() {
