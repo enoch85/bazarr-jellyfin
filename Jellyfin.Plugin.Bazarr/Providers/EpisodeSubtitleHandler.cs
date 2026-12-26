@@ -61,7 +61,7 @@ public class EpisodeSubtitleHandler
         var language = SubtitleLanguageHelper.GetLanguageCode(request.Language, request.TwoLetterISOLanguageName);
         var result = await _bazarrService.SearchEpisodeSubtitlesAsync(sonarrEpisodeId, language, timeoutSeconds, cancellationToken).ConfigureAwait(false);
 
-        return SubtitleRows.Create(_logger, "episode", sonarrEpisodeId, item, result, language);
+        return SubtitleRows.Create("episode", sonarrEpisodeId, item, result);
     }
 
     /// <summary>

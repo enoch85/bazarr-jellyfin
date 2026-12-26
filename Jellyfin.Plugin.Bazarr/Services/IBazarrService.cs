@@ -75,7 +75,7 @@ public interface IBazarrService
     /// Searches for movie subtitles.
     /// </summary>
     /// <param name="radarrId">The Radarr ID.</param>
-    /// <param name="language">The language code.</param>
+    /// <param name="language">The language code of the subtitles to return.</param>
     /// <param name="timeoutSeconds">Optional timeout in seconds. If exceeded, returns placeholder and continues in background.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Search result with subtitles or in-progress indicator.</returns>
@@ -85,7 +85,7 @@ public interface IBazarrService
     /// Searches for episode subtitles.
     /// </summary>
     /// <param name="sonarrEpisodeId">The Sonarr Episode ID.</param>
-    /// <param name="language">The language code.</param>
+    /// <param name="language">The language code of the subtitles to return.</param>
     /// <param name="timeoutSeconds">Optional timeout in seconds. If exceeded, returns placeholder and continues in background.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Search result with subtitles or in-progress indicator.</returns>

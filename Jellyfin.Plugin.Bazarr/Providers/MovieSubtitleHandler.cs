@@ -49,7 +49,7 @@ public class MovieSubtitleHandler
         var language = SubtitleLanguageHelper.GetLanguageCode(request.Language, request.TwoLetterISOLanguageName);
         var result = await _bazarrService.SearchMovieSubtitlesAsync(radarrId, language, timeoutSeconds, cancellationToken).ConfigureAwait(false);
 
-        return SubtitleRows.Create(_logger, "movie", radarrId, item, result, language);
+        return SubtitleRows.Create("movie", radarrId, item, result);
     }
 
     private async Task<int?> FindRadarrIdAsync(Dictionary<string, string> providerIds, CancellationToken cancellationToken)
