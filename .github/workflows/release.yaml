@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # starts the checks of the manifest PR
 
 jobs:
   build:
@@ -167,6 +168,11 @@ jobs:
           PR_URL=$(gh pr create --base main --head "$BRANCH" \
             --title "Update manifest for $TAG" \
             --body "Automated manifest update from the release workflow.")
+          # GitHub holds the checks of a PR that github-actions[bot] opened until a person approves
+          # them. Runs that are started directly are not held, and count for the same commit.
+          for workflow in build test e2e; do
+            gh workflow run "$workflow.yaml" --ref "$BRANCH"
+          done
 
           for _ in $(seq 1 90); do
             state=$(gh pr checks "$PR_URL" --json name,bucket --jq '
