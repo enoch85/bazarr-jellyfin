@@ -127,17 +127,17 @@ jobs:
           
           ## Installation
           
-          1. In Jellyfin, go to **Dashboard** → **Plugins** → **[Repositories](http://127.0.0.1:8096/web/#/dashboard/plugins/repositories)**
-          2. Click **Add** and enter:
+          1. In Jellyfin, go to **Dashboard** → **Plugins** and click **Manage Repositories**
+          2. Click **New Repository**, give it a name, enter this URL and click **Add**:
              \`\`\`
              https://raw.githubusercontent.com/enoch85/bazarr-jellyfin/main/manifest.json
              \`\`\`
-          3. Go to **[Catalog](http://127.0.0.1:8096/web/#/dashboard/plugins)** and find **Bazarr**
+          3. Go back to **Plugins**, click **Available** and open **Bazarr**
           4. Click **Install** and restart Jellyfin
           
           ## Configuration
           
-          After installation, go to **Dashboard** → **Plugins** → **Bazarr** and enter your Bazarr server URL and API key.
+          After installation, go to **Dashboard** → **Plugins** → **Bazarr** → **Settings**, enter your Bazarr server URL and API key, and click **Save**.
           EOF
           
           # Update release with new notes
