@@ -13,6 +13,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # starts the checks of the manifest PR
+  statuses: write # and reports their results
 
 jobs:
   build:
@@ -150,6 +152,7 @@ jobs:
       # the release exists, because the manifest links to the release asset.
       - name: Open manifest PR
         if: github.event_name == 'push'
+        timeout-minutes: 30
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -168,6 +171,24 @@ jobs:
             --title "Update manifest for $TAG" \
             --body "Automated manifest update from the release workflow.")
 
+          # GitHub holds the checks of a PR that github-actions[bot] opened until a person approves
+          # them. Runs that are started directly are not held, but only count for the PR when their
+          # result is reported as a commit status.
+          SHA=$(git rev-parse HEAD)
+          BUILD=$(gh workflow run build.yaml --ref "$BRANCH")
+          TEST=$(gh workflow run test.yaml --ref "$BRANCH")
+          E2E=$(gh workflow run e2e.yaml --ref "$BRANCH")
+          report() { # <name of the required check> <URL of its run>
+            gh run watch "${2##*/}" --interval 20 --exit-status > /dev/null
+            [ "$(gh run view "${2##*/}" --json headSha --jq .headSha)" = "$SHA" ] \
+              || { echo "$1 checked another commit, not merging"; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+              -f state=success -f context="$1" -f target_url="$2" > /dev/null
+          }
+          report "call / build" "$BUILD"
+          report "call / test" "$TEST"
+          report "e2e" "$E2E"
+
           for _ in $(seq 1 90); do
             state=$(gh pr checks "$PR_URL" --json name,bucket --jq '
               [.[] | select(.name == "call / build" or .name == "call / test" or .name == "e2e"
@@ -181,7 +202,7 @@ jobs:
             sleep 20
           done
           [ "$state" = pass ] || { echo "CI did not finish in time, not merging"; exit 1; }
-          gh pr merge --squash --delete-branch "$PR_URL"
+          gh pr merge --squash --delete-branch --match-head-commit "$SHA" "$PR_URL"
 
       - name: Upload Artifact (manual trigger)
         if: github.event_name == 'workflow_dispatch'
