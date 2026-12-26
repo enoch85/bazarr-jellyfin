@@ -94,10 +94,10 @@ flowchart TB
 
 **From Repository (Recommended)**
 
-1. Go to **Dashboard → Plugins → Repositories**
-2. Add: `https://raw.githubusercontent.com/enoch85/bazarr-jellyfin/main/manifest.json`
-3. Install "Bazarr" from Catalog
-4. Restart Jellyfin
+1. Go to **Dashboard → Plugins** and click **Manage Repositories**
+2. Click **New Repository**, give it a name, enter `https://raw.githubusercontent.com/enoch85/bazarr-jellyfin/main/manifest.json` and click **Add**
+3. Go back to **Plugins**, click **Available** and open **Bazarr**
+4. Click **Install** and restart Jellyfin
 
 **Manual Installation**
 
@@ -110,7 +110,7 @@ flowchart TB
 
 ## Configuration
 
-Navigate to **Dashboard → Plugins → Bazarr**:
+Navigate to **Dashboard → Plugins → Bazarr → Settings**:
 
 | Setting | Description |
 |---------|-------------|

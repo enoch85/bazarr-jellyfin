@@ -52,8 +52,8 @@ Setup wizard is completed automatically with user `dev`/`dev123`.
 Libraries and Bazarr plugin repository are pre-configured.
 
 1. Go to http://localhost:8096 and login
-2. Install the Bazarr plugin: Dashboard → Plugins → Catalog → Bazarr → Install
-3. Configure the plugin: Dashboard → Plugins → Bazarr
+2. Install the Bazarr plugin: Dashboard → Plugins → Available → Bazarr → Install, then restart Jellyfin
+3. Configure the plugin: Dashboard → Plugins → Bazarr → Settings
    - URL: `http://bazarr-dev:6767`
    - API Key: `devkey123456789012345`
 
