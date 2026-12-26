@@ -14,6 +14,7 @@ permissions:
   contents: write
   pull-requests: write
   actions: write # starts the checks of the manifest PR
+  statuses: write # and reports their results
 
 jobs:
   build:
@@ -27,133 +28,11 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Get version from tag
-        id: version
-        run: |
-          # Remove 'v' prefix if present
-          VERSION="${TAG#v}"
-          # Convert to .NET version format (e.g., 1.0.0 -> 1.0.0.0)
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            VERSION="${VERSION}.0"
-          fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Plugin version: $VERSION"
-
-      - name: Update version in csproj
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          sed -i "s/<AssemblyVersion>.*<\/AssemblyVersion>/<AssemblyVersion>$VERSION<\/AssemblyVersion>/" Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj
-          sed -i "s/<FileVersion>.*<\/FileVersion>/<FileVersion>$VERSION<\/FileVersion>/" Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj
-          echo "Updated csproj with version $VERSION"
-          grep -E "AssemblyVersion|FileVersion" Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj
-
-      - name: Build Plugin
-        run: dotnet publish Jellyfin.Plugin.Bazarr/Jellyfin.Plugin.Bazarr.csproj --configuration Release --output ./publish
-
-      - name: Create ZIP package
-        run: |
-          cd publish
-          zip -r ../Jellyfin.Plugin.Bazarr.zip .
-          cd ..
-
-      - name: Calculate checksum
-        id: checksum
-        run: |
-          CHECKSUM=$(md5sum Jellyfin.Plugin.Bazarr.zip | cut -d' ' -f1)
-          echo "checksum=$CHECKSUM" >> $GITHUB_OUTPUT
-          echo "ZIP checksum: $CHECKSUM"
-
-      - name: Update manifest
-        if: github.event_name == 'push'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          CHECKSUM: ${{ steps.checksum.outputs.checksum }}
-        run: |
-          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          
-          # Use jq to safely create JSON with proper escaping
-          # Prepend new version to versions array (keeps version history for updates)
-          jq --arg ver "$VERSION" \
-             --arg log "See release notes on GitHub" \
-             --arg abi "12.0.0.0" \
-             --arg url "https://github.com/enoch85/bazarr-jellyfin/releases/download/$TAG/Jellyfin.Plugin.Bazarr.zip" \
-             --arg sum "$CHECKSUM" \
-             --arg ts "$TIMESTAMP" \
-             '.[0].versions = [{version: $ver, changelog: $log, targetAbi: $abi, sourceUrl: $url, checksum: $sum, timestamp: $ts}] + .[0].versions' \
-             manifest.json > manifest.tmp && mv manifest.tmp manifest.json
-
-      - name: Create Release
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          tag_name: ${{ env.TAG }}
-          name: ${{ env.TAG }}
-          files: Jellyfin.Plugin.Bazarr.zip
-          generate_release_notes: false
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Generate release notes
-        if: github.event_name == 'push'
-        run: |
-          # Get previous tag (exclude current tag, get the next one)
-          PREV_TAG=$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1)
-          
-          if [ -z "$PREV_TAG" ]; then
-            # First release - get all commits up to and including the tag
-            COMMITS=$(git log --pretty=format:"- %s ([%h](https://github.com/enoch85/bazarr-jellyfin/commit/%H))" ${TAG})
-          else
-            # Get commits between previous tag and current tag (exclusive..inclusive)
-            COMMITS=$(git log --pretty=format:"- %s ([%h](https://github.com/enoch85/bazarr-jellyfin/commit/%H))" ${PREV_TAG}..${TAG})
-          fi
-          
-          # Filter out manifest update commits from release notes
-          COMMITS=$(echo "$COMMITS" | grep -v "Update manifest for")
-          
-          # Create release notes
-          cat > release_notes.md << EOF
-          ## Changes
-          
-          ${COMMITS}
-          
-          ---
-          
-          ## Installation
-          
-          1. In Jellyfin, go to **Dashboard** → **Plugins** and click **Manage Repositories**
-          2. Click **New Repository**, give it a name, enter this URL and click **Add**:
-             \`\`\`
-             https://raw.githubusercontent.com/enoch85/bazarr-jellyfin/main/manifest.json
-             \`\`\`
-          3. Go back to **Plugins**, click **Available** and open **Bazarr**
-          4. Click **Install** and restart Jellyfin
-          
-          ## Configuration
-          
-          After installation, go to **Dashboard** → **Plugins** → **Bazarr** → **Settings**, enter your Bazarr server URL and API key, and click **Save**.
-          EOF
-          
-          # Update release with new notes
-          gh release edit "$TAG" --notes-file release_notes.md
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # main's ruleset rejects a direct push of a commit CodeQL has not scanned yet, so the
-      # manifest goes in through a PR that is merged once CI and CodeQL have passed. It runs after
-      # the release exists, because the manifest links to the release asset.
       - name: Open manifest PR
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          echo >> manifest.json
           if git diff --quiet manifest.json; then
             echo "No manifest changes"
             exit 0
@@ -166,13 +45,23 @@ jobs:
           git commit -m "Update manifest for $TAG"
           git push origin "$BRANCH"
           PR_URL=$(gh pr create --base main --head "$BRANCH" \
-            --title "Update manifest for $TAG" \
-            --body "Automated manifest update from the release workflow.")
+            --title "Test of the release workflow, not for merging" \
+            --body "A test, it will be closed.")
+
           # GitHub holds the checks of a PR that github-actions[bot] opened until a person approves
-          # them. Runs that are started directly are not held, and count for the same commit.
-          for workflow in build test e2e; do
-            gh workflow run "$workflow.yaml" --ref "$BRANCH"
-          done
+          # them. Runs that are started directly are not held, but only count for the PR when their
+          # result is reported as a commit status.
+          BUILD=$(gh workflow run build.yaml --ref "$BRANCH")
+          TEST=$(gh workflow run test.yaml --ref "$BRANCH")
+          E2E=$(gh workflow run e2e.yaml --ref "$BRANCH")
+          report() { # <name of the required check> <URL of its run>
+            gh run watch "${2##*/}" --interval 20 --exit-status > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+              -f state=success -f context="$1" -f target_url="$2" > /dev/null
+          }
+          report "call / build" "$BUILD"
+          report "call / test" "$TEST"
+          report "e2e" "$E2E"
 
           for _ in $(seq 1 90); do
             state=$(gh pr checks "$PR_URL" --json name,bucket --jq '
@@ -187,11 +76,5 @@ jobs:
             sleep 20
           done
           [ "$state" = pass ] || { echo "CI did not finish in time, not merging"; exit 1; }
-          gh pr merge --squash --delete-branch "$PR_URL"
+          gh pr view "$PR_URL" --json number,mergeStateStatus,mergeable
 
-      - name: Upload Artifact (manual trigger)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bazarr-jellyfin-${{ env.TAG }}
-          path: Jellyfin.Plugin.Bazarr.zip
